@@ -197,7 +197,9 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
             Assert.That(items[0].GetProperty("invoiceNumber").GetString(), Is.EqualTo("FÁCT-001"));
         });
     }
-    [Test]    public async Task GetInvoices_WithClientName_UsesContainsMatchingInsensitiveToCaseAndAccents()
+
+    [Test]
+    public async Task GetInvoices_WithClientName_UsesContainsMatchingInsensitiveToCaseAndAccents()
     {
         var tenantId = Guid.NewGuid();
         await SeedInvoicesAsync(
@@ -396,7 +398,9 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
     }
-    [Test]    public async Task GetInvoices_RejectsIssuedFromLaterThanIssuedToAfterUtcNormalization()
+
+    [Test]
+    public async Task GetInvoices_RejectsIssuedFromLaterThanIssuedToAfterUtcNormalization()
     {
         var tenantId = Guid.NewGuid();
         await SeedInvoicesAsync(
@@ -596,6 +600,7 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
                 Is.EqualTo(responseLines.Select(line => line.GetProperty("id").GetGuid())));
             Assert.That(persistedLines.All(line => line.TenantId == tenantId), Is.True);
             Assert.That(persistedLines.All(line => line.InvoiceId == invoiceId), Is.True);
+
             Assert.That(persistedLines[0].ProductId, Is.EqualTo(firstProductId));
             Assert.That(persistedLines[0].ProductCode, Is.EqualTo(firstProductCode));
             Assert.That(persistedLines[0].ProductName, Is.EqualTo(firstProductName));
@@ -795,7 +800,8 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
                 ClientId = clients[seed.ClientName].Id,
                 InvoiceNumber = seed.InvoiceNumber,
                 IssuedAt = seed.IssuedAt,
-                ClientName = seed.ClientName            };
+                ClientName = seed.ClientName
+            };
             invoices.Add(invoice);
             lines.AddRange(
             [
@@ -858,6 +864,7 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
             new AuthenticationHeaderValue("Bearer", CreateAccessToken(tenantId, accountReady));
         return client;
     }
+
     private static string CreateAccessToken(Guid tenantId, bool accountReady)
     {
         var credentials = new SigningCredentials(
