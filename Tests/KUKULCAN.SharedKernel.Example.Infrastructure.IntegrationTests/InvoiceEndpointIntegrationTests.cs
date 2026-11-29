@@ -616,6 +616,56 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
     }
 
     [Test]
+    public async Task PostInvoice_WithNoLines_ReturnsBadRequestAndDoesNotPersistInvoice()
+    {
+        var tenantId = Guid.NewGuid();
+        var clientId = Guid.NewGuid();
+        const string invoiceNumber = "SALE-I18-017-NO-LINES";
+
+        await using (var seedContext = CreateDbContext(tenantId))
+        {
+            seedContext.Clients.Add(new Client
+            {
+                Id = clientId,
+                TenantId = tenantId,
+                Name = "I18-017 Customer"
+            });
+            await seedContext.SaveChangesAsync();
+        }
+
+        await using var factory = new InvoiceTestApplicationFactory(ConnectionString, ProviderName, tenantId);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+
+        using var response = await client.PostAsJsonAsync(
+            "/api/example/invoices",
+            new
+            {
+                clientId,
+                invoiceNumber,
+                issuedAt = DateTimeOffset.UtcNow,
+                lines = Array.Empty<object>()
+            });
+
+        await using var verificationContext = CreateDbContext(tenantId);
+        var persistedInvoiceCount = await verificationContext.Invoices
+            .CountAsync(invoice => invoice.TenantId == tenantId);
+        var persistedLineCount = await verificationContext.InvoiceLines
+            .CountAsync(line => line.TenantId == tenantId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(
+                response.Content.Headers.ContentType?.MediaType,
+                Is.EqualTo("application/problem+json"));
+            Assert.That(persistedInvoiceCount, Is.Zero,
+                "An invoice without lines must not leave an Invoice header persisted.");
+            Assert.That(persistedLineCount, Is.Zero,
+                "An invoice without lines must not leave any InvoiceLine persisted.");
+        });
+    }
+
+    [Test]
     public async Task PostInvoice_WithZeroQuantity_ReturnsBadRequestAndDoesNotPersistInvoiceOrLines()
     {
         var tenantId = Guid.NewGuid();
