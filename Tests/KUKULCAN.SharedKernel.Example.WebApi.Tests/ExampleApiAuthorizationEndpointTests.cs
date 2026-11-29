@@ -51,8 +51,10 @@ public sealed class ExampleApiAuthorizationEndpointTests
             ("api/example/warehouse-stocks/{id}", "PUT"),
             ("api/example/invoices", "GET"),
             ("api/example/invoices/{id}", "GET"),
+            ("api/example/invoices", "POST"),
             ("api/example/prod-invoices", "GET"),
-            ("api/example/prod-invoices/{id}", "GET")
+            ("api/example/prod-invoices/{id}", "GET"),
+            ("api/example/prod-invoices", "POST")
         };
 
         var routeEndpoints = endpointDataSource.Endpoints
