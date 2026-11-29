@@ -197,7 +197,6 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
             Assert.That(items[0].GetProperty("invoiceNumber").GetString(), Is.EqualTo("FÁCT-001"));
         });
     }
-
     [Test]
     public async Task GetInvoices_WithClientName_UsesContainsMatchingInsensitiveToCaseAndAccents()
     {
@@ -398,7 +397,6 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
     }
-
     [Test]
     public async Task GetInvoices_RejectsIssuedFromLaterThanIssuedToAfterUtcNormalization()
     {
@@ -597,8 +595,7 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
             Assert.That(persistedLines, Has.Length.EqualTo(2));
             Assert.That(
                 persistedLines.Select(line => line.Id),
-                Is.EqualTo(responseLines.Select(line => line.GetProperty("id").GetGuid())));
-            Assert.That(persistedLines.All(line => line.TenantId == tenantId), Is.True);
+                Is.EqualTo(responseLines.Select(line => line.GetProperty("id").GetGuid())));            Assert.That(persistedLines.All(line => line.TenantId == tenantId), Is.True);
             Assert.That(persistedLines.All(line => line.InvoiceId == invoiceId), Is.True);
 
             Assert.That(persistedLines[0].ProductId, Is.EqualTo(firstProductId));
@@ -659,6 +656,73 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
                         productId,
                         quantity = 0m,
                         unitPrice = 10.00m
+                    }
+                }
+            });
+
+        await using var verificationContext = CreateDbContext(tenantId);
+        var persistedInvoiceCount = await verificationContext.Invoices
+            .CountAsync(invoice => invoice.TenantId == tenantId);
+        var persistedLineCount = await verificationContext.InvoiceLines
+            .CountAsync(line => line.TenantId == tenantId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(
+                response.Content.Headers.ContentType?.MediaType,
+                Is.EqualTo("application/problem+json"));
+            Assert.That(persistedInvoiceCount, Is.Zero,
+                "An invalid line must not leave an Invoice header persisted.");
+            Assert.That(persistedLineCount, Is.Zero,
+                "An invalid line must not leave any InvoiceLine persisted.");
+        });
+    }
+
+    [Test]
+    public async Task PostInvoice_WithZeroUnitPrice_ReturnsBadRequestAndDoesNotPersistInvoiceOrLines()
+    {
+        var tenantId = Guid.NewGuid();
+        var clientId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        const string invoiceNumber = "SALE-I18-017-ZERO-UNIT-PRICE";
+
+        await using (var seedContext = CreateDbContext(tenantId))
+        {
+            seedContext.Clients.Add(new Client
+            {
+                Id = clientId,
+                TenantId = tenantId,
+                Name = "I18-017 Customer"
+            });
+            seedContext.Products.Add(new Product
+            {
+                Id = productId,
+                TenantId = tenantId,
+                Code = "I18-017-P01",
+                Name = "I18-017 Product"
+            });
+            await seedContext.SaveChangesAsync();
+        }
+
+        await using var factory = new InvoiceTestApplicationFactory(ConnectionString, ProviderName, tenantId);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+
+        using var response = await client.PostAsJsonAsync(
+            "/api/example/invoices",
+            new
+            {
+                clientId,
+                invoiceNumber,
+                issuedAt = DateTimeOffset.UtcNow,
+                lines = new[]
+                {
+                    new
+                    {
+                        lineNumber = 1,
+                        productId,
+                        quantity = 2m,
+                        unitPrice = 0m
                     }
                 }
             });
@@ -797,7 +861,6 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
             new AuthenticationHeaderValue("Bearer", CreateAccessToken(tenantId, accountReady));
         return client;
     }
-
     private static string CreateAccessToken(Guid tenantId, bool accountReady)
     {
         var credentials = new SigningCredentials(
