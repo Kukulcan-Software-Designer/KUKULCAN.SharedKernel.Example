@@ -49,29 +49,51 @@ The following maximum lengths are the acceptance limits for the editable fields.
 | I18-012 | Stock quantity | Submit a valid controlled stock-quantity change for a WarehouseStock owned by the authenticated tenant | HTTP 200; the requested quantity is persisted for the intended stock record only |
 | I18-013 | Stock quantity validation | Submit an invalid stock quantity, including a value outside the approved domain constraints | HTTP 400; the original quantity remains unchanged |
 | I18-014 | Stock tenant isolation | Attempt to change stock belonging to another tenant | HTTP 404 Not Found (tenant-hiding response); no stock quantity or ownership changes |
-| I18-015 | Invoice creation | POST a valid Invoice header with its complete set of valid lines | HTTP 201; header and all lines are persisted atomically and associated with the correct tenant |
-| I18-016 | ProdInvoice creation | POST a valid ProdInvoice header with its complete set of valid lines | HTTP 201; header and all lines are persisted atomically and associated with the correct tenant |
-| I18-017 | Invoice line validation | POST an Invoice containing an invalid line | HTTP 400; neither the Invoice header nor any of its lines is persisted |
-| I18-018 | ProdInvoice line validation | POST a ProdInvoice containing an invalid line | HTTP 400; neither the ProdInvoice header nor any of its lines is persisted |
+| I18-015 | Invoice creation | POST a valid Invoice header with at least one complete valid line | HTTP 201; header and all lines are persisted atomically and associated with the correct tenant |
+| I18-016 | ProdInvoice creation | POST a valid ProdInvoice header with at least one complete valid line | HTTP 201; header and all lines are persisted atomically and associated with the correct tenant |
+| I18-017 | Invoice line validation | POST an Invoice with at least one line whose LineNumber is not positive, whose Quantity is not a positive integer, or whose UnitPrice is not positive | HTTP 400; neither the Invoice header nor any of its lines is persisted. The dedicated I18-017 test uses Quantity = 0 while keeping the document references and remaining line fields valid |
+| I18-018 | ProdInvoice line validation | POST a ProdInvoice with at least one line whose LineNumber is not positive, whose Quantity is not a positive integer, or whose UnitPrice is not positive | HTTP 400; neither the ProdInvoice header nor any of its lines is persisted |
 | I18-019 | Document references | POST an Invoice or ProdInvoice with a nonexistent or otherwise invalid referenced entity | The request is rejected with the contractually applicable 400/404 response; no document or lines are persisted |
 | I18-020 | Transaction rollback | Force a line-persistence failure during Invoice or ProdInvoice creation | A controlled failure is returned; the transaction rolls back the header and every line |
 | I18-021 | Document snapshots | Create a document and then change the referenced master data | The document's stored snapshots continue to reflect the values captured when the document was created |
 | I18-022 | Update concurrency | Submit two updates based on the same resource version; let the first succeed and then submit the stale update | First update returns HTTP 200; stale update returns HTTP 409 and does not overwrite the first update |
 | I18-023 | Stock concurrency | Submit two stock changes based on the same stock version; let the first succeed and then submit the stale change | First change returns HTTP 200; stale change returns HTTP 409 and does not overwrite the current stock state |
 | I18-024 | Tenant isolation on references | Attempt to create or update a document using a reference or tenant context belonging to another tenant | A foreign-tenant resource reference returns HTTP 404 Not Found to preserve tenant hiding; a mismatched tenant context is rejected by the approved authentication/tenant contract. No cross-tenant relationship or partial data is persisted |
-| I18-025 | Deleted master references | Attempt to associate a document with a Client or Provider that is deleted/inactive under the approved rule | The association is rejected according to the approved active-reference rule; no invalid association is persisted |
-| I18-026 | Decimal quantity | Persist and retrieve a valid quantity with supported decimal precision | The exact supported decimal value is preserved; no unintended rounding or truncation occurs |
+| I18-025 | Deleted master references | Attempt to create a new document using a deleted/inactive Client, Provider, or Product | The association is rejected according to the approved active-reference rule; no invalid association is persisted. Previously created documents and their line snapshots remain readable and unchanged |
+| I18-026 | Integer quantity | Persist and retrieve a valid positive whole-number quantity | The exact integer quantity is preserved; fractional quantities are not part of the InvoiceLine or ProdInvoiceLine contract |
 | I18-027 | Decimal price | Persist and retrieve a valid price with supported decimal precision | The exact supported decimal value is preserved; no unintended rounding or truncation occurs |
-| I18-028 | Decimal precision validation | Submit a quantity or price with more fractional digits than the approved precision permits | The request is rejected; the value is not silently rounded or altered and no invalid data is persisted |
+| I18-028 | Unit-price precision validation | Submit a UnitPrice with more than two fractional digits | HTTP 400; the price is not silently rounded or altered and no invalid data is persisted. Fractional Quantity values are rejected as non-integer line quantities under I18-017 and I18-018 |
 | I18-029 | Numeric domain boundaries | Submit quantities and prices at, below, and above the approved bounds, including prohibited signs | Exercise values immediately below, exactly at, and immediately above each approved boundary, plus prohibited signs. Approved boundary values are accepted; prohibited values are rejected consistently without persistence. Do not introduce numeric limits not stated in the approved functional design |
-| I18-030 | Line numbering | Create an Invoice or ProdInvoice with valid line numbers | Every line is associated with the correct document and its line number is persisted unchanged |
-| I18-031 | Line numbering validation | Create a document containing duplicate line numbers where uniqueness is required by the approved rule | The whole operation is rejected; no header or partial line set is persisted |
+| I18-030 | Line numbering | Create an Invoice or ProdInvoice with positive line numbers | Every line is associated with the correct document and its positive line number is persisted unchanged |
+| I18-031 | Line numbering validation | Create a document containing duplicate `(InvoiceId, LineNumber)` pairs within the same document | The whole operation is rejected; no header or partial line set is persisted. The same LineNumber remains valid in a different document |
 | I18-032 | Repeated product lines | Create a document containing the same Product on more than one line | Behavior follows the approved repeated-product rule; the test must not impose an additional uniqueness restriction |
 | I18-033 | Product reference | Create a document line referencing a Product belonging to the same tenant | The line is persisted with the correct Product relationship and document association |
 | I18-034 | Foreign Product reference | Create a document line referencing a Product belonging to another tenant | The request is rejected; no document or partial line set is persisted |
 | I18-035 | Issue date validation | POST a document with an issue date that violates the approved creation-date rules | The request is rejected according to the approved date rule; no document or lines are persisted |
 | I18-036 | Header and line snapshots | Create a document with valid header and line data | The approved header and line snapshot fields are persisted with the values present at creation time |
 | I18-037 | Complete transaction rollback | Cause a failure after document creation has begun but before all lines complete | The transaction leaves no document header and no lines persisted |
+
+## Common InvoiceLine and ProdInvoiceLine functional contract
+
+The following rules apply equally to `InvoiceLine` (sales invoices) and `ProdInvoiceLine` (purchase invoices). They are the approved functional contract for creating a document aggregate. A new document must contain at least one line; each submitted line must satisfy the line rules below.
+
+| Field / aspect | Functional rule | Acceptance condition |
+|---|---|---|
+| Document relationship | Every line belongs to exactly one existing parent document. | `InvoiceId` or `ProdInvoiceId` is assigned by the server to the document being created; a line cannot be persisted independently. |
+| Minimum lines | A document exists only when at least one item is included. | `Lines.Count >= 1`; an empty or missing line collection is rejected with HTTP 400 and no document or lines persisted. |
+| `LineNumber` | Required and strictly positive. | `LineNumber > 0`. |
+| Line-number uniqueness | Unique only within its parent document. | The pair `(InvoiceId, LineNumber)` or `(ProdInvoiceId, LineNumber)` is unique. The same `LineNumber` may be reused in another document. |
+| `ProductId` | Required on every line. | A line without a Product reference is invalid. |
+| Product tenant | The referenced Product must belong to the authenticated tenant. | Resolve the Product using the server-authenticated `TenantId`; never trust a tenant identifier supplied by the request. Foreign-tenant references are covered by I18-024 and I18-034. |
+| Product active state | A deleted Product cannot be used in a newly created document. | Reject a deleted Product for new associations. This must not delete, rewrite, or invalidate lines in documents created before the Product was deleted; deleted-master behavior is covered by I18-025. |
+| `Quantity` | Required, integer, and strictly positive. Fractional quantities are not permitted. | `Quantity > 0` and has no fractional component. Zero, negative, and fractional values are rejected. |
+| `UnitPrice` | Required and strictly positive. | `UnitPrice > 0`; zero and negative prices are rejected. |
+| `UnitPrice` precision | Decimal precision 18, scale 2. | At most 18 total digits and no more than 2 fractional digits. Values with additional fractional digits are rejected, not silently rounded. |
+| Product snapshots | Preserve the Product identity details captured when the document is created. | Persist `ProductCode` and `ProductName` as line snapshots. Later Product changes or deletion do not rewrite historical document lines. |
+
+The line-number rule is scoped to the parent document, not globally to all documents. For example, line 1 may exist in both Invoice A and Invoice B, but Invoice A cannot contain two lines numbered 1. The corresponding relational uniqueness key is therefore the parent document identifier plus `LineNumber` (and `TenantId` as part of the physical key where required by the tenant-scoped EF model).
+
+These rules distinguish intrinsic line validation (I18-017 and I18-018) from reference validation and lifecycle rules. Nonexistent or foreign-tenant Products remain covered by I18-019, I18-024, and I18-034; deleted master references are covered by I18-025; UnitPrice precision is covered by I18-028; numeric boundaries are covered by I18-029; and duplicate line numbers are covered by I18-031. A rejection during persistence and aggregate rollback remain covered by I18-020 and I18-037.
 
 ## I18-012 — warehouse-stock quantity update HTTP matrix
 
