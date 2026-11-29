@@ -53,7 +53,121 @@ public static class ProdInvoiceEndpoints
             .Produces(StatusCodes.Status403Forbidden)
             .Produces(StatusCodes.Status404NotFound);
 
+        endpoints.MapPost("/api/example/prod-invoices", CreateProdInvoiceAsync)
+            .WithName("CreateProdInvoice")
+            .WithTags("ProdInvoices")
+            .Produces<ProdInvoiceDetailsResponse>(StatusCodes.Status201Created)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status404NotFound);
+
         return endpoints;
+    }
+
+    private static async Task<IResult> CreateProdInvoiceAsync(
+        ProdInvoiceCreateRequest request,
+        [Microsoft.AspNetCore.Mvc.FromServices] ExampleDbContext context,
+        ITenantContext tenantContext,
+        CancellationToken cancellationToken)
+    {
+        if (tenantContext.TenantId == Guid.Empty)
+        {
+            return HttpResults.Forbid();
+        }
+
+        Provider? provider = await context.Providers
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                entity =>
+                    entity.Id == request.ProviderId
+                    && entity.TenantId == tenantContext.TenantId
+                    && !entity.IsDeleted,
+                cancellationToken);
+
+        if (provider is null)
+        {
+            return HttpResults.NotFound();
+        }
+
+        Guid[] productIds = request.Lines
+            .Select(line => line.ProductId)
+            .Distinct()
+            .ToArray();
+
+        Dictionary<Guid, Product> products = await context.Products
+            .AsNoTracking()
+            .Where(product =>
+                product.TenantId == tenantContext.TenantId
+                && productIds.Contains(product.Id))
+            .ToDictionaryAsync(product => product.Id, cancellationToken);
+
+        if (products.Count != productIds.Length)
+        {
+            return HttpResults.NotFound();
+        }
+
+        var invoice = new ProdInvoice
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantContext.TenantId,
+            ProviderId = provider.Id,
+            InvoiceNumber = request.InvoiceNumber,
+            IssuedAt = request.IssuedAt,
+            ProviderName = provider.Name
+        };
+
+        invoice.Lines = request.Lines
+            .Select(line =>
+            {
+                Product product = products[line.ProductId];
+
+                return new ProdInvoiceLine
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = invoice.TenantId,
+                    ProdInvoiceId = invoice.Id,
+                    ProdInvoice = invoice,
+                    LineNumber = line.LineNumber,
+                    ProductId = product.Id,
+                    ProductCode = product.Code,
+                    ProductName = product.Name,
+                    Quantity = line.Quantity,
+                    UnitPrice = line.UnitPrice
+                };
+            })
+            .ToList();
+
+        // Persist the complete aggregate in one SaveChanges call. EF Core wraps
+        // the generated INSERT statements in a transaction for relational providers.
+        context.ProdInvoices.Add(invoice);
+        await context.SaveChangesAsync(cancellationToken);
+
+        ProdInvoiceLineResponse[] lines =
+        [
+            .. invoice.Lines
+                .OrderBy(line => line.LineNumber)
+                .ThenBy(line => line.Id)
+                .Select(line => new ProdInvoiceLineResponse(
+                    line.Id,
+                    line.LineNumber,
+                    line.ProductId,
+                    line.ProductCode,
+                    line.ProductName,
+                    line.Quantity,
+                    line.UnitPrice))
+        ];
+
+        var response = new ProdInvoiceDetailsResponse(
+            invoice.Id,
+            invoice.InvoiceNumber,
+            invoice.IssuedAt,
+            invoice.ProviderId,
+            invoice.ProviderName,
+            lines);
+
+        return HttpResults.Created(
+            $"/api/example/prod-invoices/{invoice.Id}",
+            response);
     }
 
     private static async Task<IResult> GetProdInvoiceByIdAsync(string id,
@@ -325,6 +439,20 @@ public static class ProdInvoiceEndpoints
             .ToUpperInvariant();
     }
 }
+
+/// <summary>Represents purchase invoice creation request data.</summary>
+public sealed record ProdInvoiceCreateRequest(
+    Guid ProviderId,
+    string InvoiceNumber,
+    DateTimeOffset IssuedAt,
+    IReadOnlyList<ProdInvoiceLineCreateRequest> Lines);
+
+/// <summary>Represents a purchase invoice line creation request.</summary>
+public sealed record ProdInvoiceLineCreateRequest(
+    int LineNumber,
+    Guid ProductId,
+    decimal Quantity,
+    decimal UnitPrice);
 
 /// <summary>Represents prod invoice list item response data.</summary>
 /// <param name="Id">The id value.</param>
