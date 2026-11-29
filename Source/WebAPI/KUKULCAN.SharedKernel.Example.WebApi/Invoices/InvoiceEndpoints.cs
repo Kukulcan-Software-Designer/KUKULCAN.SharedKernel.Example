@@ -53,7 +53,119 @@ public static class InvoiceEndpoints
             .Produces(StatusCodes.Status403Forbidden)
             .Produces(StatusCodes.Status404NotFound);
 
+        endpoints.MapPost("/api/example/invoices", CreateInvoiceAsync)
+            .WithName("CreateInvoice")
+            .WithTags("Invoices")
+            .Produces<InvoiceDetailsResponse>(StatusCodes.Status201Created)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status404NotFound);
+
         return endpoints;
+    }
+
+    private static async Task<IResult> CreateInvoiceAsync(
+        InvoiceCreateRequest request,
+        [Microsoft.AspNetCore.Mvc.FromServices] ExampleDbContext context,
+        ITenantContext tenantContext,
+        CancellationToken cancellationToken)
+    {
+        if (tenantContext.TenantId == Guid.Empty)
+        {
+            return HttpResults.Forbid();
+        }
+
+        Client? client = await context.Clients
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                entity =>
+                    entity.Id == request.ClientId
+                    && entity.TenantId == tenantContext.TenantId
+                    && !entity.IsDeleted,
+                cancellationToken);
+
+        if (client is null)
+        {
+            return HttpResults.NotFound();
+        }
+
+        Guid[] productIds = request.Lines
+            .Select(line => line.ProductId)
+            .Distinct()
+            .ToArray();
+
+        Dictionary<Guid, Product> products = await context.Products
+            .AsNoTracking()
+            .Where(product =>
+                product.TenantId == tenantContext.TenantId
+                && productIds.Contains(product.Id))
+            .ToDictionaryAsync(product => product.Id, cancellationToken);
+
+        if (products.Count != productIds.Length)
+        {
+            return HttpResults.NotFound();
+        }
+
+        var invoice = new Invoice
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantContext.TenantId,
+            ClientId = client.Id,
+            InvoiceNumber = request.InvoiceNumber,
+            IssuedAt = request.IssuedAt,
+            ClientName = client.Name
+        };
+
+        invoice.Lines = request.Lines
+            .Select(line =>
+            {
+                Product product = products[line.ProductId];
+
+                return new InvoiceLine
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = invoice.TenantId,
+                    InvoiceId = invoice.Id,
+                    Invoice = invoice,
+                    LineNumber = line.LineNumber,
+                    ProductId = product.Id,
+                    ProductCode = product.Code,
+                    ProductName = product.Name,
+                    Quantity = line.Quantity,
+                    UnitPrice = line.UnitPrice
+                };
+            })
+            .ToList();
+
+        context.Invoices.Add(invoice);
+        await context.SaveChangesAsync(cancellationToken);
+
+        InvoiceLineResponse[] lines =
+        [
+            .. invoice.Lines
+                .OrderBy(line => line.LineNumber)
+                .ThenBy(line => line.Id)
+                .Select(line => new InvoiceLineResponse(
+                    line.Id,
+                    line.LineNumber,
+                    line.ProductId,
+                    line.ProductCode,
+                    line.ProductName,
+                    line.Quantity,
+                    line.UnitPrice))
+        ];
+
+        var response = new InvoiceDetailsResponse(
+            invoice.Id,
+            invoice.InvoiceNumber,
+            invoice.IssuedAt,
+            invoice.ClientId,
+            invoice.ClientName,
+            lines);
+
+        return HttpResults.Created(
+            $"/api/example/invoices/{invoice.Id}",
+            response);
     }
 
     private static async Task<IResult> GetInvoiceByIdAsync(string id,
@@ -322,6 +434,20 @@ public static class InvoiceEndpoints
             .ToUpperInvariant();
     }
 }
+
+/// <summary>Represents invoice creation request data.</summary>
+public sealed record InvoiceCreateRequest(
+    Guid ClientId,
+    string InvoiceNumber,
+    DateTimeOffset IssuedAt,
+    IReadOnlyList<InvoiceLineCreateRequest> Lines);
+
+/// <summary>Represents an invoice line creation request.</summary>
+public sealed record InvoiceLineCreateRequest(
+    int LineNumber,
+    Guid ProductId,
+    decimal Quantity,
+    decimal UnitPrice);
 
 /// <summary>Represents invoice list item response data.</summary>
 /// <param name="Id">The id value.</param>
