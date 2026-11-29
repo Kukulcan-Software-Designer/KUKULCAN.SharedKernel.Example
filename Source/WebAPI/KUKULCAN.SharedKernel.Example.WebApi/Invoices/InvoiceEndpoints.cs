@@ -70,6 +70,14 @@ public static class InvoiceEndpoints
         ITenantContext tenantContext,
         CancellationToken cancellationToken)
     {
+        if (request.Lines is null || request.Lines.Count == 0)
+        {
+            return HttpResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(InvoiceCreateRequest.Lines)] = ["An invoice must contain at least one line."]
+            });
+        }
+
         if (request.Lines.Any(line => line.Quantity <= 0m))
         {
             return HttpResults.ValidationProblem(new Dictionary<string, string[]>
