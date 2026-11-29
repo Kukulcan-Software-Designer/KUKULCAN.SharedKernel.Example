@@ -78,6 +78,14 @@ public static class InvoiceEndpoints
             });
         }
 
+        if (request.Lines.Any(line => line.UnitPrice <= 0m))
+        {
+            return HttpResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(InvoiceLineCreateRequest.UnitPrice)] = ["UnitPrice must be greater than zero."]
+            });
+        }
+
         if (tenantContext.TenantId == Guid.Empty)
         {
             return HttpResults.Forbid();
