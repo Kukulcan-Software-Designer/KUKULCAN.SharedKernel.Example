@@ -70,6 +70,14 @@ public static class InvoiceEndpoints
         ITenantContext tenantContext,
         CancellationToken cancellationToken)
     {
+        if (request.Lines.Any(line => line.Quantity <= 0m))
+        {
+            return HttpResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(InvoiceLineCreateRequest.Quantity)] = ["Quantity must be greater than zero."]
+            });
+        }
+
         if (tenantContext.TenantId == Guid.Empty)
         {
             return HttpResults.Forbid();
