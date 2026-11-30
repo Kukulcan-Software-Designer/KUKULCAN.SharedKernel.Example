@@ -176,7 +176,27 @@ builder.Services.AddAuthorization(options =>
 
 var app = builder.Build();
 
-app.UseExceptionHandler();
+app.UseExceptionHandler(exceptionHandlerApp =>
+{
+    exceptionHandlerApp.Run(async context =>
+    {
+        var exception = context.Features
+            .Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
+        var statusCode = exception is BadHttpRequestException badRequest
+            ? badRequest.StatusCode
+            : StatusCodes.Status500InternalServerError;
+
+        await Results.Problem(
+            statusCode: statusCode,
+            title: statusCode == StatusCodes.Status500InternalServerError
+                ? "An unexpected error occurred."
+                : "Bad Request",
+            detail: statusCode == StatusCodes.Status500InternalServerError
+                ? "The request could not be completed."
+                : "The request was invalid.")
+            .ExecuteAsync(context);
+    });
+});
 
 if (app.Environment.IsDevelopment())
 {
