@@ -47,7 +47,8 @@ internal static class DocumentLinePersistenceFailureConstraint
             ? $"DROP CHECK {constraint}"
             : $"DROP CONSTRAINT {constraint}";
 
-        await context.Database.ExecuteSqlRawAsync($"ALTER TABLE {table} {dropClause}");
+        string sql = $"ALTER TABLE {table} {dropClause}";
+        await context.Database.ExecuteSqlRawAsync(sql);
     }
 
     private static string GetQualifiedTableName(string providerName, string tableName)
