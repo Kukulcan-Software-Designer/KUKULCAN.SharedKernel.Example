@@ -136,7 +136,7 @@ public static class ClientEndpoints
             .AsNoTracking()
             .SingleOrDefaultAsync(entity =>
                 entity.Id == parsedId
-                && entity.TenantId == tenantContext.TenantId && !client.IsDeleted,
+                && entity.TenantId == tenantContext.TenantId && !entity.IsDeleted,
                 cancellationToken);
 
         if (client is null)
