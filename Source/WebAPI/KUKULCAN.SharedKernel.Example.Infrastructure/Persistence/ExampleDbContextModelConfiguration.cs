@@ -35,6 +35,7 @@ public static class ExampleDbContextModelConfiguration
             entity.HasKey(client => client.Id);
             entity.HasAlternateKey(client => new { client.TenantId, client.Id });
             entity.Property(client => client.Id).ValueGeneratedNever();
+            entity.Property(client => client.Version).HasDefaultValue(1);
             entity.Property(client => client.Name).HasMaxLength(200).IsRequired();
             entity.Property(client => client.City).HasMaxLength(120);
             entity.Property(client => client.State).HasMaxLength(120);
@@ -56,6 +57,7 @@ public static class ExampleDbContextModelConfiguration
             entity.HasKey(provider => provider.Id);
             entity.HasAlternateKey(provider => new { provider.TenantId, provider.Id });
             entity.Property(provider => provider.Id).ValueGeneratedNever();
+            entity.Property(provider => provider.Version).HasDefaultValue(1);
             entity.Property(provider => provider.Name).HasMaxLength(200).IsRequired();
             entity.Property(provider => provider.City).HasMaxLength(120);
             entity.Property(provider => provider.State).HasMaxLength(120);
@@ -77,6 +79,7 @@ public static class ExampleDbContextModelConfiguration
             entity.HasKey(product => product.Id);
             entity.HasAlternateKey(product => new { product.TenantId, product.Id });
             entity.Property(product => product.Id).ValueGeneratedNever();
+            entity.Property(product => product.Version).HasDefaultValue(1);
             entity.Property(product => product.Code).HasMaxLength(64).IsRequired();
             entity.Property(product => product.Name).HasMaxLength(200).IsRequired();
             entity.Property(product => product.Description).HasMaxLength(1000);
@@ -105,6 +108,7 @@ public static class ExampleDbContextModelConfiguration
             entity.HasKey(warehouse => warehouse.Id);
             entity.HasAlternateKey(warehouse => new { warehouse.TenantId, warehouse.Id });
             entity.Property(warehouse => warehouse.Id).ValueGeneratedNever();
+            entity.Property(warehouse => warehouse.Version).HasDefaultValue(1);
             entity.Property(warehouse => warehouse.Name).HasMaxLength(160).IsRequired();
             entity.Property(warehouse => warehouse.City).HasMaxLength(120);
             entity.Property(warehouse => warehouse.State).HasMaxLength(120);

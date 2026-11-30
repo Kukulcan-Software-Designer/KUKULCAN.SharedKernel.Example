@@ -9,6 +9,9 @@ public sealed class Product
 
     public Guid TenantId { get; set; }
 
+    /// <summary>Application-managed optimistic concurrency version.</summary>
+    public int Version { get; set; } = 1;
+
     public string Code { get; set; } = string.Empty;
 
     public string Name { get; set; } = string.Empty;
