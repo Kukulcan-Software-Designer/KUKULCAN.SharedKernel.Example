@@ -615,6 +615,73 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
         });
     }
 
+    [TestCase("client")]
+    [TestCase("product")]
+    public async Task PostInvoice_I18_019_WithNonexistentClientOrProductReference_ReturnsNotFoundAndDoesNotPersistInvoiceOrLines(
+        string invalidReference)
+    {
+        var tenantId = Guid.NewGuid();
+        var clientId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var nonexistentReferenceId = Guid.NewGuid();
+        const string invoiceNumber = "SALE-I18-019-NONEXISTENT-REFERENCE";
+
+        await using (var seedContext = CreateDbContext(tenantId))
+        {
+            seedContext.Clients.Add(new Client
+            {
+                Id = clientId,
+                TenantId = tenantId,
+                Name = "I18-019 Customer"
+            });
+            seedContext.Products.Add(new Product
+            {
+                Id = productId,
+                TenantId = tenantId,
+                Code = "I18-019-P01",
+                Name = "I18-019 Product"
+            });
+            await seedContext.SaveChangesAsync();
+        }
+
+        await using var factory = new InvoiceTestApplicationFactory(ConnectionString, ProviderName, tenantId);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+
+        using var response = await client.PostAsJsonAsync(
+            "/api/example/invoices",
+            new
+            {
+                clientId = invalidReference == "client" ? nonexistentReferenceId : clientId,
+                invoiceNumber,
+                issuedAt = DateTimeOffset.UtcNow,
+                lines = new[]
+                {
+                    new
+                    {
+                        lineNumber = 1,
+                        productId = invalidReference == "product" ? nonexistentReferenceId : productId,
+                        quantity = 2m,
+                        unitPrice = 10.00m
+                    }
+                }
+            });
+
+        await using var verificationContext = CreateDbContext(tenantId);
+        var persistedInvoiceCount = await verificationContext.Invoices
+            .CountAsync(invoice => invoice.TenantId == tenantId);
+        var persistedLineCount = await verificationContext.InvoiceLines
+            .CountAsync(line => line.TenantId == tenantId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(persistedInvoiceCount, Is.Zero,
+                "An Invoice with a nonexistent Client or Product reference must not persist its header.");
+            Assert.That(persistedLineCount, Is.Zero,
+                "An Invoice with a nonexistent Client or Product reference must not persist any lines.");
+        });
+    }
+
     [Test]
     public async Task PostInvoice_WithZeroLineNumber_ReturnsBadRequestAndDoesNotPersistInvoiceOrLines()
     {
