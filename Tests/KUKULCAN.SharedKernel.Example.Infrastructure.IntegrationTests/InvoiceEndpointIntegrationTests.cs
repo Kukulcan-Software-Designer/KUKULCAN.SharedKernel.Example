@@ -615,8 +615,6 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
         });
     }
 
-    [TestCase("client")]
-
     [Test]
     public async Task PostInvoice_I18_020_WhenLineInsertFails_ReturnsSanitizedProblemAndDoesNotPersistAggregate()
     {
@@ -707,6 +705,7 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
         }
     }
 
+    [TestCase("client")]
     [TestCase("product")]
     public async Task PostInvoice_I18_019_WithNonexistentClientOrProductReference_ReturnsNotFoundAndDoesNotPersistInvoiceOrLines(
         string invalidReference)
