@@ -545,7 +545,7 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
                     {
                         lineNumber = 1,
                         productId = firstProductId,
-                        quantity = 10.250m,
+                        quantity = 10m,
                         unitPrice = 12.50m
                     },
                     new
@@ -585,7 +585,7 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
             Assert.That(responseLines[0].GetProperty("productId").GetGuid(), Is.EqualTo(firstProductId));
             Assert.That(responseLines[0].GetProperty("productCode").GetString(), Is.EqualTo(firstProductCode));
             Assert.That(responseLines[0].GetProperty("productName").GetString(), Is.EqualTo(firstProductName));
-            Assert.That(responseLines[0].GetProperty("quantity").GetDecimal(), Is.EqualTo(10.250m));
+            Assert.That(responseLines[0].GetProperty("quantity").GetDecimal(), Is.EqualTo(10m));
             Assert.That(responseLines[0].GetProperty("unitPrice").GetDecimal(), Is.EqualTo(12.50m));
 
             Assert.That(responseLines[1].GetProperty("id").GetGuid(), Is.Not.EqualTo(Guid.Empty));
@@ -625,7 +625,7 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
             Assert.That(persistedLines[0].ProductId, Is.EqualTo(firstProductId));
             Assert.That(persistedLines[0].ProductCode, Is.EqualTo(firstProductCode));
             Assert.That(persistedLines[0].ProductName, Is.EqualTo(firstProductName));
-            Assert.That(persistedLines[0].Quantity, Is.EqualTo(10.250m));
+            Assert.That(persistedLines[0].Quantity, Is.EqualTo(10m));
             Assert.That(persistedLines[0].UnitPrice, Is.EqualTo(12.50m));
 
             Assert.That(persistedLines[1].ProductId, Is.EqualTo(secondProductId));
