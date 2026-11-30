@@ -55,6 +55,14 @@ if (!string.IsNullOrWhiteSpace(bootstrapPassword)
         "Administrator bootstrap requires database configuration, a non-empty default tenant, and Kukulcan:Auth:Administrator:Email. Supply the bootstrap password through a secure secret source.");
 }
 
+builder.Services.AddProblemDetails(options =>
+{
+    options.CustomizeProblemDetails = context =>
+    {
+        context.ProblemDetails.Title = "An unexpected error occurred.";
+        context.ProblemDetails.Detail = "The request could not be completed.";
+    };
+});
 builder.Services.AddOpenApi();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddTransient<I18nServiceTokenHandler>();
@@ -164,6 +172,8 @@ builder.Services.AddAuthorization(options =>
 });
 
 var app = builder.Build();
+
+app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
 {
