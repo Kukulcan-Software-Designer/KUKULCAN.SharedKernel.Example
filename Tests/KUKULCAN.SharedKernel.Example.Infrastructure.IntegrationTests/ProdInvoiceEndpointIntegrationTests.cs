@@ -636,6 +636,85 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
         });
     }
 
+    [Test]
+    public async Task PostProdInvoice_WithFractionalQuantity_ReturnsBadRequestAndDoesNotPersistProdInvoiceOrLines()
+    {
+        var tenantId = Guid.NewGuid();
+        var providerId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+
+        const string invoiceNumber = "PUR-I18-018-FRACTIONAL";
+
+        await using (var seedContext = CreateDbContext(tenantId))
+        {
+            seedContext.Providers.Add(new Provider
+            {
+                Id = providerId,
+                TenantId = tenantId,
+                Name = "I18-018 Supplier",
+                City = "Madrid",
+                State = "Madrid",
+                PostalCode = "28001"
+            });
+
+            seedContext.Products.Add(new Product
+            {
+                Id = productId,
+                TenantId = tenantId,
+                Code = "I18-018-P01",
+                Name = "I18-018 Product One"
+            });
+
+            await seedContext.SaveChangesAsync();
+        }
+
+        await using var factory = new ProdInvoiceTestApplicationFactory(
+            ConnectionString,
+            ProviderName,
+            tenantId);
+
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+
+        using var response = await client.PostAsJsonAsync(
+            "/api/example/prod-invoices",
+            new
+            {
+                providerId,
+                invoiceNumber,
+                issuedAt = DateTimeOffset.UtcNow,
+                lines = new[]
+                {
+                    new
+                    {
+                        lineNumber = 1,
+                        productId,
+                        quantity = 10.250m,
+                        unitPrice = 12.50m
+                    }
+                }
+            });
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+        await using var verificationContext = CreateDbContext(tenantId);
+
+        var persistedInvoiceCount = await verificationContext.ProdInvoices
+            .CountAsync(invoice =>
+                invoice.TenantId == tenantId &&
+                invoice.InvoiceNumber == invoiceNumber);
+
+        var persistedLineCount = await verificationContext.ProdInvoiceLines
+            .CountAsync(line =>
+                line.TenantId == tenantId &&
+                line.ProductId == productId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(persistedInvoiceCount, Is.Zero);
+            Assert.That(persistedLineCount, Is.Zero);
+        });
+    }
+
     private async Task<SeededProdInvoices> SeedProdInvoicesAsync(
         Guid tenantId,
         params ProdInvoiceSeed[] invoiceSeeds)
