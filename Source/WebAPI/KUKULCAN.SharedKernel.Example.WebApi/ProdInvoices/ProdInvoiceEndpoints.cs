@@ -70,13 +70,38 @@ public static class ProdInvoiceEndpoints
         ITenantContext tenantContext,
         CancellationToken cancellationToken)
     {
-        if (request.Lines.Any(line =>
-                line.Quantity <= 0m || line.Quantity != decimal.Truncate(line.Quantity)))
+        var lineValidationErrors = new Dictionary<string, string[]>();
+
+        if (request.Lines is null || request.Lines.Count == 0)
         {
-            return HttpResults.ValidationProblem(new Dictionary<string, string[]>
+            lineValidationErrors[nameof(ProdInvoiceCreateRequest.Lines)] =
+                ["At least one purchase invoice line is required."];
+        }
+        else
+        {
+            if (request.Lines.Any(line => line.LineNumber <= 0))
             {
-                [nameof(ProdInvoiceLineCreateRequest.Quantity)] = ["Quantity must be a positive whole number."]
-            });
+                lineValidationErrors[nameof(ProdInvoiceLineCreateRequest.LineNumber)] =
+                    ["LineNumber must be a positive integer."];
+            }
+
+            if (request.Lines.Any(line =>
+                    line.Quantity <= 0m || line.Quantity != decimal.Truncate(line.Quantity)))
+            {
+                lineValidationErrors[nameof(ProdInvoiceLineCreateRequest.Quantity)] =
+                    ["Quantity must be a positive whole number."];
+            }
+
+            if (request.Lines.Any(line => line.UnitPrice <= 0m))
+            {
+                lineValidationErrors[nameof(ProdInvoiceLineCreateRequest.UnitPrice)] =
+                    ["UnitPrice must be positive."];
+            }
+        }
+
+        if (lineValidationErrors.Count > 0)
+        {
+            return HttpResults.ValidationProblem(lineValidationErrors);
         }
 
         if (tenantContext.TenantId == Guid.Empty)
