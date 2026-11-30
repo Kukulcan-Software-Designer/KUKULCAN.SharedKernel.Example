@@ -715,6 +715,134 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
         });
     }
 
+
+    [TestCase(1, 0, 12, nameof(ProdInvoiceLineCreateRequest.Quantity))]
+    [TestCase(1, -1, 12, nameof(ProdInvoiceLineCreateRequest.Quantity))]
+    [TestCase(0, 10, 12, nameof(ProdInvoiceLineCreateRequest.LineNumber))]
+    [TestCase(-1, 10, 12, nameof(ProdInvoiceLineCreateRequest.LineNumber))]
+    [TestCase(1, 10, 0, nameof(ProdInvoiceLineCreateRequest.UnitPrice))]
+    [TestCase(1, 10, -1, nameof(ProdInvoiceLineCreateRequest.UnitPrice))]
+    public async Task PostProdInvoice_WithNonPositiveLineValues_ReturnsBadRequestAndDoesNotPersistProdInvoiceOrLines(
+        int lineNumber,
+        int quantity,
+        int unitPrice,
+        string expectedErrorField)
+    {
+        await AssertRejectedProdInvoiceCreateAsync(
+            expectedErrorField,
+            lineNumber,
+            quantity,
+            unitPrice);
+    }
+
+    [Test]
+    public async Task PostProdInvoice_WithEmptyLines_ReturnsBadRequestAndDoesNotPersistProdInvoiceOrLines()
+    {
+        await AssertRejectedProdInvoiceCreateAsync(
+            nameof(ProdInvoiceCreateRequest.Lines),
+            includeLine: false);
+    }
+
+    [Test]
+    public async Task PostProdInvoice_WithoutLines_ReturnsBadRequestAndDoesNotPersistProdInvoiceOrLines()
+    {
+        await AssertRejectedProdInvoiceCreateAsync(
+            nameof(ProdInvoiceCreateRequest.Lines),
+            includeLine: false,
+            includeLinesProperty: false);
+    }
+
+    private async Task AssertRejectedProdInvoiceCreateAsync(
+        string expectedErrorField,
+        int lineNumber = 1,
+        int quantity = 10,
+        int unitPrice = 12,
+        bool includeLine = true,
+        bool includeLinesProperty = true)
+    {
+        var tenantId = Guid.NewGuid();
+        var providerId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var invoiceNumber = $"PUR-I18-018-INVALID-{Guid.NewGuid():N}";
+
+        await using (var seedContext = CreateDbContext(tenantId))
+        {
+            seedContext.Providers.Add(new Provider
+            {
+                Id = providerId,
+                TenantId = tenantId,
+                Name = "I18-018 Supplier",
+                City = "Madrid",
+                State = "Madrid",
+                PostalCode = "28001"
+            });
+
+            seedContext.Products.Add(new Product
+            {
+                Id = productId,
+                TenantId = tenantId,
+                Code = $"I18-018-{Guid.NewGuid():N}"[..20],
+                Name = "I18-018 Product"
+            });
+
+            await seedContext.SaveChangesAsync();
+        }
+
+        await using var factory = new ProdInvoiceTestApplicationFactory(
+            ConnectionString,
+            ProviderName,
+            tenantId);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+
+        object[] lines = includeLine
+            ? [new { lineNumber, productId, quantity, unitPrice }]
+            : [];
+
+        var request = new Dictionary<string, object?>
+        {
+            ["providerId"] = providerId,
+            ["invoiceNumber"] = invoiceNumber,
+            ["issuedAt"] = DateTimeOffset.UtcNow
+        };
+        if (includeLinesProperty)
+        {
+            request["lines"] = lines;
+        }
+
+        using var response = await client.PostAsJsonAsync(
+            "/api/example/prod-invoices",
+            request);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        Assert.That(
+            response.Content.Headers.ContentType?.MediaType,
+            Is.EqualTo("application/problem+json"));
+
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.That(
+            problem.GetProperty("errors").TryGetProperty(expectedErrorField, out JsonElement errors),
+            Is.True,
+            $"Expected a validation error for {expectedErrorField}.");
+
+        Assert.That(errors.GetArrayLength(), Is.GreaterThan(0));
+
+        await using var verificationContext = CreateDbContext(tenantId);
+        var persistedInvoiceCount = await verificationContext.ProdInvoices
+            .CountAsync(invoice =>
+                invoice.TenantId == tenantId &&
+                invoice.InvoiceNumber == invoiceNumber);
+        var persistedLineCount = await verificationContext.ProdInvoiceLines
+            .CountAsync(line =>
+                line.TenantId == tenantId &&
+                line.ProductId == productId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(persistedInvoiceCount, Is.Zero);
+            Assert.That(persistedLineCount, Is.Zero);
+        });
+    }
+
     private async Task<SeededProdInvoices> SeedProdInvoicesAsync(
         Guid tenantId,
         params ProdInvoiceSeed[] invoiceSeeds)
