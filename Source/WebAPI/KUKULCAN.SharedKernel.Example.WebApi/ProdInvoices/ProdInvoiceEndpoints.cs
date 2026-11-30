@@ -70,6 +70,15 @@ public static class ProdInvoiceEndpoints
         ITenantContext tenantContext,
         CancellationToken cancellationToken)
     {
+        if (request.Lines.Any(line =>
+                line.Quantity <= 0m || line.Quantity != decimal.Truncate(line.Quantity)))
+        {
+            return HttpResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(ProdInvoiceLineCreateRequest.Quantity)] = ["Quantity must be a positive whole number."]
+            });
+        }
+
         if (tenantContext.TenantId == Guid.Empty)
         {
             return HttpResults.Forbid();
