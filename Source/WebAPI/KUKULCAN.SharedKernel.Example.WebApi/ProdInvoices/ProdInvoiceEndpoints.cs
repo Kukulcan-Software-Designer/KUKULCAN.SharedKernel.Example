@@ -70,29 +70,30 @@ public static class ProdInvoiceEndpoints
         ITenantContext tenantContext,
         CancellationToken cancellationToken)
     {
+        IReadOnlyList<ProdInvoiceLineCreateRequest> lines = lines ?? [];
         var lineValidationErrors = new Dictionary<string, string[]>();
 
-        if (request.Lines is null || request.Lines.Count == 0)
+        if (lines is null || lines.Count == 0)
         {
             lineValidationErrors[nameof(ProdInvoiceCreateRequest.Lines)] =
                 ["At least one purchase invoice line is required."];
         }
         else
         {
-            if (request.Lines.Any(line => line.LineNumber <= 0))
+            if (lines.Any(line => line.LineNumber <= 0))
             {
                 lineValidationErrors[nameof(ProdInvoiceLineCreateRequest.LineNumber)] =
                     ["LineNumber must be a positive integer."];
             }
 
-            if (request.Lines.Any(line =>
+            if (lines.Any(line =>
                     line.Quantity <= 0m || line.Quantity != decimal.Truncate(line.Quantity)))
             {
                 lineValidationErrors[nameof(ProdInvoiceLineCreateRequest.Quantity)] =
                     ["Quantity must be a positive whole number."];
             }
 
-            if (request.Lines.Any(line => line.UnitPrice <= 0m))
+            if (lines.Any(line => line.UnitPrice <= 0m))
             {
                 lineValidationErrors[nameof(ProdInvoiceLineCreateRequest.UnitPrice)] =
                     ["UnitPrice must be positive."];
@@ -123,7 +124,7 @@ public static class ProdInvoiceEndpoints
             return HttpResults.NotFound();
         }
 
-        Guid[] productIds = request.Lines
+        Guid[] productIds = lines
             .Select(line => line.ProductId)
             .Distinct()
             .ToArray();
@@ -150,7 +151,7 @@ public static class ProdInvoiceEndpoints
             ProviderName = provider.Name
         };
 
-        invoice.Lines = request.Lines
+        invoice.Lines = lines
             .Select(line =>
             {
                 Product product = products[line.ProductId];
