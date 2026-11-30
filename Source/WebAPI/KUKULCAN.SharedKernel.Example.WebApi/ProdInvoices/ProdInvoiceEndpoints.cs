@@ -70,10 +70,10 @@ public static class ProdInvoiceEndpoints
         ITenantContext tenantContext,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<ProdInvoiceLineCreateRequest> lines = lines ?? [];
+        IReadOnlyList<ProdInvoiceLineCreateRequest> lines = request.Lines ?? [];
         var lineValidationErrors = new Dictionary<string, string[]>();
 
-        if (lines is null || lines.Count == 0)
+        if (lines.Count == 0)
         {
             lineValidationErrors[nameof(ProdInvoiceCreateRequest.Lines)] =
                 ["At least one purchase invoice line is required."];
