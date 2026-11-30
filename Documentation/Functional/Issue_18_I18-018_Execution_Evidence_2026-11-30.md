@@ -1,63 +1,56 @@
 # I18-018 — Evidencia de ejecución (30-11-2026)
 
-## Alcance acreditado
+## Estado
 
-Caso: **I18-018 — validación de líneas de factura de proveedor (ProdInvoice)**.
+**I18-018 — CUBIERTO.** La validación intrínseca de las líneas de `ProdInvoice` está acreditada con 10/10 invocaciones GREEN en PostgreSQL, MySQL y SQL Server. La creación válida sigue funcionando y persiste el agregado completo.
 
-Se dispone de evidencia para estos dos escenarios concretos:
+## Reglas verificadas
 
-1. `PostProdInvoice_WithFractionalQuantity_ReturnsBadRequestAndDoesNotPersistProdInvoiceOrLines`: una cantidad fraccionaria `10.250m` es rechazada con HTTP 400 y el test verifica que no se persisten la cabecera ni las líneas.
-2. `PostProdInvoice_WithValidHeaderAndLines_CreatesProdInvoiceAndPersistsCompleteAggregate`: la cantidad válida `10m` permite crear el documento con HTTP 201; el test verifica la respuesta y la persistencia del agregado completo.
+1. **Al menos una línea obligatoria:** tanto `Lines: []` como la ausencia de la propiedad `Lines` se rechazan.
+2. **LineNumber positivo:** los valores 0 y -1 se rechazan.
+3. **Quantity positiva y entera:** los valores 0, -1 y 10.250m se rechazan.
+4. **UnitPrice positivo:** los valores 0 y -1 se rechazan.
 
-El escenario positivo ya existente se ajustó en tres referencias de cantidad, exclusivamente de `10.250m` a `10m`, para que el dato de prueba cumpliera el contrato de cantidad entera.
+Todos los rechazos devuelven HTTP 400 `application/problem+json`, con un error asociado al campo validado, y las pruebas verifican que no se persista ni la cabecera ni ninguna línea. El escenario positivo devuelve HTTP 201 y comprueba la persistencia del agregado completo.
 
-## Ejecución local por proveedor
+## Tests de integración
 
-Salida consolidada comunicada por el ejecutor: `~/Descargas/salida.txt`.
+Archivo: `Tests/KUKULCAN.SharedKernel.Example.Infrastructure.IntegrationTests/ProdInvoiceEndpointIntegrationTests.cs`.
 
-| Proveedor | Test de cantidad fraccionaria | Test de creación válida | Total |
-|---|---:|---:|---:|
-| PostgreSQL (`PostgresSql`) | PASS — HTTP 400 | PASS — HTTP 201 | 2/2 |
-| MySQL (`MySql`) | PASS — HTTP 400 | PASS — HTTP 201 | 2/2 |
-| SQL Server (`SqlServer`) | PASS — HTTP 400 | PASS — HTTP 201 | 2/2 |
-| **Total** | **3/3** | **3/3** | **6/6** |
-
-Códigos de salida comunicados: PostgreSQL 0, MySQL 0 y SQL Server 0. En MySQL hubo reintentos iniciales de disponibilidad del contenedor; Testcontainers consiguió iniciar la base de datos, aplicar las migraciones y completar ambas pruebas correctamente.
-
-## Commits y GitHub Actions
-
-### Commit `ef647ff107b06da2e488a7aa291438266bfd2d45`
-
-Cambio de producción: rechazo de cantidades de línea no positivas o fraccionarias en la creación de ProdInvoice.
-
-| Action | Ejecución | Resultado |
+| Método | Invocaciones | Resultado esperado |
 |---|---:|---|
-| CI | #796 | RED |
-| Code Coverage | #637 | RED |
-| Reference Client | #749 | GREEN |
+| `PostProdInvoice_WithFractionalQuantity_ReturnsBadRequestAndDoesNotPersistProdInvoiceOrLines` | 1 | 400; sin persistencia |
+| `PostProdInvoice_WithNonPositiveLineValues_ReturnsBadRequestAndDoesNotPersistProdInvoiceOrLines` | 6 | 400; sin persistencia |
+| `PostProdInvoice_WithEmptyLines_ReturnsBadRequestAndDoesNotPersistProdInvoiceOrLines` | 1 | 400; sin persistencia |
+| `PostProdInvoice_WithoutLines_ReturnsBadRequestAndDoesNotPersistProdInvoiceOrLines` | 1 | 400; sin persistencia |
+| `PostProdInvoice_WithValidHeaderAndLines_CreatesProdInvoiceAndPersistsCompleteAggregate` | 1 | 201; agregado persistido |
+| **Total por proveedor** | **10** | **10/10 GREEN** |
 
-### Commit `0db14ad6a86435ef8981dd8843ae769682eb21b4`
+### Evidencia CI por proveedor
 
-Cambio del test positivo: cantidad `10.250m` sustituida por `10m` en el payload y en sus dos aserciones.
+Commit de código final: `d51aa2612045236697196eebb719b67e586eaf0d`.
 
-| Action | Ejecución | Resultado |
-|---|---:|---|
-| CI | #797 | GREEN |
-| Code Coverage | #637 | GREEN |
-| Reference Client | #750 | GREEN |
+| Proveedor | Job CI #804 | Job Coverage #644 | Resultado I18-018 |
+|---|---|---|---|
+| PostgreSQL | [142087059858](https://github.com/Kukulcan-Software-Designer/KUKULCAN.SharedKernel.Example/actions/runs/46486413779/job/142087059858) | [142087059413](https://github.com/Kukulcan-Software-Designer/KUKULCAN.SharedKernel.Example/actions/runs/46486413765/job/142087059413) | 10/10 GREEN |
+| MySQL | [142087060010](https://github.com/Kukulcan-Software-Designer/KUKULCAN.SharedKernel.Example/actions/runs/46486413779/job/142087060010) | [142087058681](https://github.com/Kukulcan-Software-Designer/KUKULCAN.SharedKernel.Example/actions/runs/46486413765/job/142087058681) | 10/10 GREEN |
+| SQL Server | [142087059218](https://github.com/Kukulcan-Software-Designer/KUKULCAN.SharedKernel.Example/actions/runs/46486413779/job/142087059218) | [142087059450](https://github.com/Kukulcan-Software-Designer/KUKULCAN.SharedKernel.Example/actions/runs/46486413765/job/142087059450) | 10/10 GREEN |
 
-## Límites de esta evidencia
+Workflows completos:
+- [CI #804 — GREEN](https://github.com/Kukulcan-Software-Designer/KUKULCAN.SharedKernel.Example/actions/runs/46486413779)
+- [Code Coverage #644 — GREEN](https://github.com/Kukulcan-Software-Designer/KUKULCAN.SharedKernel.Example/actions/runs/46486413765)
+- [Reference Client #757 — GREEN](https://github.com/Kukulcan-Software-Designer/KUKULCAN.SharedKernel.Example/actions/runs/46486413807)
 
-**I18-018 permanece PENDIENTE y no debe contabilizarse como CUBIERTO.** La evidencia anterior acredita únicamente el rechazo de una cantidad fraccionaria y la persistencia de una creación válida con cantidad entera.
+Reference Client verificó correctamente Web API, Razor/Blazor, React y Angular.
 
-No se consideran demostradas por estas dos pruebas las siguientes reglas o escenarios, que requieren pruebas específicas:
+## Historial TDD relevante
 
-- Cantidad cero o negativa.
-- Ausencia de líneas.
-- `LineNumber` no positivo y unicidad de `LineNumber` dentro del documento.
-- `UnitPrice` no positivo y precisión decimal / límites de `decimal(18,2)`.
-- Existencia, pertenencia al tenant y estado de borrado lógico del Product.
-- Integridad de snapshots ante cambios posteriores del Product.
-- Rollback atómico ante fallos de creación.
+- `d193ba1a1840aba488a2cf5e311a72ba3c4deab7`: pruebas de validación añadidas; el primer resultado RED confirmó seis fallos funcionales en los tres proveedores.
+- `3192f5bb379c41c14a42f3516c54cd52eab60e7a`, `2d09854886e0e1d6fc417787f935f907ee2a2fc1`, `7ad14cfef573e4c02b68e51938c4e86e3ae2b35a` y `d51aa2612045236697196eebb719b67e586eaf0d`: aplicación y ajuste incremental de la validación y de la colección de entrada no nula hasta obtener build y workflows GREEN.
+- El test positivo existente conserva el dato válido `Quantity = 10m`; no se ha debilitado ni eliminado.
 
-No se modifica el estado de otros casos de la matriz ni el contador agregado de cobertura de Issue #18 con esta evidencia.
+## Límites de esta cobertura
+
+I18-018 acredita únicamente las reglas intrínsecas de línea indicadas arriba. No acredita ni absorbe otros casos de la matriz: referencias Provider/Product inexistentes o de otro tenant, soft delete, precisión y límites de `decimal(18,2)`, unicidad de `LineNumber`, líneas repetidas, fecha, snapshots ni rollback. Esos escenarios permanecen asignados a sus respectivos casos (incluidos I18-019, I18-020, I18-024 a I18-037) y mantienen su propio estado.
+
+No se han creado PR ni realizado merge.
