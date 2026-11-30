@@ -967,6 +967,169 @@ public sealed class ClientProviderCreationEndpointIntegrationTests : ExampleData
         });
     }
 
+    [Test]
+    public async Task I18_022_PutClient_TwiceWithSameVersion_RejectsStaleUpdateWithoutOverwritingFirst()
+    {
+        var tenantId = Guid.NewGuid();
+        var entityId = Guid.NewGuid();
+        await using var factory = new ClientProviderCreationTestApplicationFactory(
+            ConnectionString, ProviderName, tenantId);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+
+        await using (var db = CreateDbContext(tenantId))
+        {
+            db.Clients.Add(new Client { Id = entityId, TenantId = tenantId, Name = "Original Client", City = "Madrid", State = "Madrid", PostalCode = "28001", IsDeleted = false });
+            await db.SaveChangesAsync();
+        }
+
+        using var firstResponse = await SendPutWithIfMatchAsync(
+            client, $"/api/example/clients/{entityId}", new { name = "First Client Update", city = "Barcelona", state = "Cataluña", postalCode = "08001" }, "\"1\"");
+        using var staleResponse = await SendPutWithIfMatchAsync(
+            client, $"/api/example/clients/{entityId}", new { name = "Stale Client Update", city = "Sevilla", state = "Andalucía", postalCode = "41001" }, "\"1\"");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(firstResponse.Headers.ETag?.IsWeak, Is.False);
+            Assert.That(firstResponse.Headers.ETag?.Tag, Is.EqualTo("\"2\""));
+            Assert.That(staleResponse.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        });
+
+        await using var verification = CreateDbContext(tenantId);
+        var persisted = await verification.Clients.SingleAsync(x => x.Id == entityId);
+        Assert.Multiple(() =>
+        {
+            Assert.That(persisted.Id, Is.EqualTo(entityId));
+            Assert.That(persisted.TenantId, Is.EqualTo(tenantId));
+            Assert.That(persisted.Name, Is.EqualTo("First Client Update"));
+            Assert.That(persisted.City, Is.EqualTo("Barcelona"));
+            Assert.That(persisted.State, Is.EqualTo("Cataluña"));
+            Assert.That(persisted.PostalCode, Is.EqualTo("08001"));
+        });
+    }
+
+    [Test]
+    public async Task I18_022_PutProvider_TwiceWithSameVersion_RejectsStaleUpdateWithoutOverwritingFirst()
+    {
+        var tenantId = Guid.NewGuid();
+        var entityId = Guid.NewGuid();
+        await using var factory = new ClientProviderCreationTestApplicationFactory(
+            ConnectionString, ProviderName, tenantId);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+
+        await using (var db = CreateDbContext(tenantId))
+        {
+            db.Providers.Add(new Provider { Id = entityId, TenantId = tenantId, Name = "Original Provider", City = "Madrid", State = "Madrid", PostalCode = "28001", IsDeleted = false });
+            await db.SaveChangesAsync();
+        }
+
+        using var firstResponse = await SendPutWithIfMatchAsync(
+            client, $"/api/example/providers/{entityId}", new { name = "First Provider Update", city = "Valencia", state = "Comunidad Valenciana", postalCode = "46001" }, "\"1\"");
+        using var staleResponse = await SendPutWithIfMatchAsync(
+            client, $"/api/example/providers/{entityId}", new { name = "Stale Provider Update", city = "Sevilla", state = "Andalucía", postalCode = "41001" }, "\"1\"");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(firstResponse.Headers.ETag?.IsWeak, Is.False);
+            Assert.That(firstResponse.Headers.ETag?.Tag, Is.EqualTo("\"2\""));
+            Assert.That(staleResponse.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        });
+
+        await using var verification = CreateDbContext(tenantId);
+        var persisted = await verification.Providers.SingleAsync(x => x.Id == entityId);
+        Assert.Multiple(() =>
+        {
+            Assert.That(persisted.Id, Is.EqualTo(entityId));
+            Assert.That(persisted.TenantId, Is.EqualTo(tenantId));
+            Assert.That(persisted.Name, Is.EqualTo("First Provider Update"));
+            Assert.That(persisted.City, Is.EqualTo("Valencia"));
+            Assert.That(persisted.State, Is.EqualTo("Comunidad Valenciana"));
+            Assert.That(persisted.PostalCode, Is.EqualTo("46001"));
+        });
+    }
+
+    [Test]
+    public async Task I18_022_PutProduct_TwiceWithSameVersion_RejectsStaleUpdateWithoutOverwritingFirst()
+    {
+        var tenantId = Guid.NewGuid();
+        var entityId = Guid.NewGuid();
+        await using var factory = new ClientProviderCreationTestApplicationFactory(
+            ConnectionString, ProviderName, tenantId);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+
+        await using (var db = CreateDbContext(tenantId))
+        {
+            db.Products.Add(new Product { Id = entityId, TenantId = tenantId, Code = "ORIGINAL-CODE", Name = "Original Product", Description = "Original description" });
+            await db.SaveChangesAsync();
+        }
+
+        using var firstResponse = await SendPutWithIfMatchAsync(
+            client, $"/api/example/products/{entityId}", new { code = "FIRST-CODE", name = "First Product Update", description = "First description" }, "\"1\"");
+        using var staleResponse = await SendPutWithIfMatchAsync(
+            client, $"/api/example/products/{entityId}", new { code = "STALE-CODE", name = "Stale Product Update", description = "Stale description" }, "\"1\"");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(firstResponse.Headers.ETag?.IsWeak, Is.False);
+            Assert.That(firstResponse.Headers.ETag?.Tag, Is.EqualTo("\"2\""));
+            Assert.That(staleResponse.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        });
+
+        await using var verification = CreateDbContext(tenantId);
+        var persisted = await verification.Products.SingleAsync(x => x.Id == entityId);
+        Assert.Multiple(() =>
+        {
+            Assert.That(persisted.Id, Is.EqualTo(entityId));
+            Assert.That(persisted.TenantId, Is.EqualTo(tenantId));
+            Assert.That(persisted.Code, Is.EqualTo("FIRST-CODE"));
+            Assert.That(persisted.Name, Is.EqualTo("First Product Update"));
+            Assert.That(persisted.Description, Is.EqualTo("First description"));
+        });
+    }
+
+    [Test]
+    public async Task I18_022_PutWarehouse_TwiceWithSameVersion_RejectsStaleUpdateWithoutOverwritingFirst()
+    {
+        var tenantId = Guid.NewGuid();
+        var entityId = Guid.NewGuid();
+        await using var factory = new ClientProviderCreationTestApplicationFactory(
+            ConnectionString, ProviderName, tenantId);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+
+        await using (var db = CreateDbContext(tenantId))
+        {
+            db.Warehouses.Add(new Warehouse { Id = entityId, TenantId = tenantId, Name = "Original Warehouse", City = "Madrid", State = "Madrid", PostalCode = "28001" });
+            await db.SaveChangesAsync();
+        }
+
+        using var firstResponse = await SendPutWithIfMatchAsync(
+            client, $"/api/example/warehouses/{entityId}", new { name = "First Warehouse Update", city = "Barcelona", state = "Cataluña", postalCode = "08001" }, "\"1\"");
+        using var staleResponse = await SendPutWithIfMatchAsync(
+            client, $"/api/example/warehouses/{entityId}", new { name = "Stale Warehouse Update", city = "Sevilla", state = "Andalucía", postalCode = "41001" }, "\"1\"");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(firstResponse.Headers.ETag?.IsWeak, Is.False);
+            Assert.That(firstResponse.Headers.ETag?.Tag, Is.EqualTo("\"2\""));
+            Assert.That(staleResponse.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        });
+
+        await using var verification = CreateDbContext(tenantId);
+        var persisted = await verification.Warehouses.SingleAsync(x => x.Id == entityId);
+        Assert.Multiple(() =>
+        {
+            Assert.That(persisted.Id, Is.EqualTo(entityId));
+            Assert.That(persisted.TenantId, Is.EqualTo(tenantId));
+            Assert.That(persisted.Name, Is.EqualTo("First Warehouse Update"));
+            Assert.That(persisted.City, Is.EqualTo("Barcelona"));
+            Assert.That(persisted.State, Is.EqualTo("Cataluña"));
+            Assert.That(persisted.PostalCode, Is.EqualTo("08001"));
+        });
+    }
+
     private static void ApplyInvalidField(
         IDictionary<string, object?> payload, string field, string invalidKind, int invalidLength)
     {
@@ -990,6 +1153,17 @@ public sealed class ClientProviderCreationEndpointIntegrationTests : ExampleData
             default:
                 throw new ArgumentOutOfRangeException(nameof(invalidKind), invalidKind, "Unknown invalid-field test case.");
         }
+    }
+
+    private static async Task<HttpResponseMessage> SendPutWithIfMatchAsync(
+        HttpClient client, string requestUri, object payload, string ifMatch)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, requestUri)
+        {
+            Content = JsonContent.Create(payload)
+        };
+        request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
+        return await client.SendAsync(request);
     }
 
     private static HttpClient CreateAuthenticatedClient(
