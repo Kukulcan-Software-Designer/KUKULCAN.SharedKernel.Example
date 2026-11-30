@@ -54,7 +54,7 @@ The following maximum lengths are the acceptance limits for the editable fields.
 | I18-017 | Invoice line validation | POST an Invoice with at least one line whose LineNumber is not positive, whose Quantity is not a positive integer, or whose UnitPrice is not positive | HTTP 400; neither the Invoice header nor any of its lines is persisted. The dedicated I18-017 tests exercise Quantity = 0 and a fractional Quantity while keeping the document references and remaining line fields valid |
 | I18-018 | ProdInvoice line validation | POST a ProdInvoice with at least one line whose LineNumber is not positive, whose Quantity is not a positive integer, or whose UnitPrice is not positive | HTTP 400; neither the ProdInvoice header nor any of its lines is persisted |
 | I18-019 | Document references | POST an Invoice with a nonexistent Client or Product ID, or a ProdInvoice with a nonexistent Provider or Product ID; all other referenced entities are valid and belong to the authenticated tenant | HTTP 404 Not Found; no document header or lines are persisted. This case is limited to nonexistent IDs; foreign-tenant references remain in I18-024/I18-034 and deleted master references in I18-025 |
-| I18-020 | Transaction rollback | Force a line-persistence failure during Invoice or ProdInvoice creation | A controlled failure is returned; the transaction rolls back the header and every line |
+| I18-020 | Transaction rollback | Force a line-persistence failure during Invoice or ProdInvoice creation | HTTP 500 with `application/problem+json` and a sanitized generic ProblemDetails response; the transaction rolls back the document header and every line, with no persistence-stage details exposed |
 | I18-021 | Document snapshots | Create a document and then change the referenced master data | The document's stored snapshots continue to reflect the values captured when the document was created |
 | I18-022 | Update concurrency | Submit two updates based on the same resource version; let the first succeed and then submit the stale update | First update returns HTTP 200; stale update returns HTTP 409 and does not overwrite the first update |
 | I18-023 | Stock concurrency | Submit two stock changes based on the same stock version; let the first succeed and then submit the stale change | First change returns HTTP 200; stale change returns HTTP 409 and does not overwrite the current stock state |
@@ -72,6 +72,12 @@ The following maximum lengths are the acceptance limits for the editable fields.
 | I18-035 | Issue date validation | POST a document with an issue date that violates the approved creation-date rules | The request is rejected according to the approved date rule; no document or lines are persisted |
 | I18-036 | Header and line snapshots | Create a document with valid header and line data | The approved header and line snapshot fields are persisted with the values present at creation time |
 | I18-037 | Complete transaction rollback | Cause a failure after document creation has begun but before all lines complete | The transaction leaves no document header and no lines persisted |
+
+### I18-020 — transaction rollback boundary
+
+The focused I18-020 execution forces the relational database to reject an InvoiceLine or ProdInvoiceLine insert after the document aggregate has been submitted for persistence. The request must fail with HTTP 500 and a generic ProblemDetails response using `application/problem+json`; the response must not expose the database constraint name, provider exception, or stack trace. The persisted document header and every line must be absent after the failed request.
+
+This case covers the line-insert failure point for both document endpoints. It does not replace I18-037, which separately covers a failure after document creation has begun but before all lines complete. See `Issue_18_I18-020_Execution_Evidence_2026-11-30.md` for the verified test methods, provider results, regression checks, and workflow evidence.
 
 ## Common InvoiceLine and ProdInvoiceLine functional contract
 
