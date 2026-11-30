@@ -637,6 +637,105 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
     }
 
     [Test]
+    public async Task PostProdInvoice_I18_021_PreservesMasterDataSnapshotsAfterProviderAndProductChanges()
+    {
+        var tenantId = Guid.NewGuid();
+        var providerId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var invoiceNumber = $"PUR-I18-021-{Guid.NewGuid():N}";
+        const string originalProviderName = "I18-021 Original Supplier";
+        const string updatedProviderName = "I18-021 Updated Supplier";
+        const string originalProductCode = "I18-021-P01";
+        const string updatedProductCode = "I18-021-P99";
+        const string originalProductName = "I18-021 Original Product";
+        const string updatedProductName = "I18-021 Updated Product";
+
+        await using (var seedContext = CreateDbContext(tenantId))
+        {
+            seedContext.Providers.Add(new Provider
+            {
+                Id = providerId,
+                TenantId = tenantId,
+                Name = originalProviderName,
+                City = "Madrid",
+                State = "Madrid",
+                PostalCode = "28001"
+            });
+            seedContext.Products.Add(new Product
+            {
+                Id = productId,
+                TenantId = tenantId,
+                Code = originalProductCode,
+                Name = originalProductName
+            });
+            await seedContext.SaveChangesAsync();
+        }
+
+        await using var factory = new ProdInvoiceTestApplicationFactory(ConnectionString, ProviderName, tenantId);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+        using var createResponse = await client.PostAsJsonAsync(
+            "/api/example/prod-invoices",
+            new
+            {
+                providerId,
+                invoiceNumber,
+                issuedAt = DateTimeOffset.UtcNow,
+                lines = new[]
+                {
+                    new
+                    {
+                        lineNumber = 1,
+                        productId,
+                        quantity = 6m,
+                        unitPrice = 23.40m
+                    }
+                }
+            });
+
+        Assert.That(createResponse.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var createdPayload = await createResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var prodInvoiceId = createdPayload.GetProperty("id").GetGuid();
+
+        await using (var updateContext = CreateDbContext(tenantId))
+        {
+            var persistedProvider = await updateContext.Providers.SingleAsync(entity => entity.Id == providerId);
+            var persistedProduct = await updateContext.Products.SingleAsync(entity => entity.Id == productId);
+            persistedProvider.Name = updatedProviderName;
+            persistedProduct.Code = updatedProductCode;
+            persistedProduct.Name = updatedProductName;
+            await updateContext.SaveChangesAsync();
+        }
+
+        using var getResponse = await client.GetAsync($"/api/example/prod-invoices/{prodInvoiceId}");
+        Assert.That(getResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var invoicePayload = await getResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var line = invoicePayload.GetProperty("lines").EnumerateArray().Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(invoicePayload.GetProperty("id").GetGuid(), Is.EqualTo(prodInvoiceId));
+            Assert.That(invoicePayload.GetProperty("providerId").GetGuid(), Is.EqualTo(providerId));
+            Assert.That(invoicePayload.GetProperty("providerName").GetString(), Is.EqualTo(originalProviderName));
+            Assert.That(invoicePayload.GetProperty("invoiceNumber").GetString(), Is.EqualTo(invoiceNumber));
+            Assert.That(line.GetProperty("productId").GetGuid(), Is.EqualTo(productId));
+            Assert.That(line.GetProperty("productCode").GetString(), Is.EqualTo(originalProductCode));
+            Assert.That(line.GetProperty("productName").GetString(), Is.EqualTo(originalProductName));
+            Assert.That(line.GetProperty("quantity").GetDecimal(), Is.EqualTo(6m));
+            Assert.That(line.GetProperty("unitPrice").GetDecimal(), Is.EqualTo(23.40m));
+        });
+
+        await using var verificationContext = CreateDbContext(tenantId);
+        var updatedProvider = await verificationContext.Providers.SingleAsync(entity => entity.Id == providerId);
+        var updatedProduct = await verificationContext.Products.SingleAsync(entity => entity.Id == productId);
+        Assert.Multiple(() =>
+        {
+            Assert.That(updatedProvider.Name, Is.EqualTo(updatedProviderName));
+            Assert.That(updatedProduct.Code, Is.EqualTo(updatedProductCode));
+            Assert.That(updatedProduct.Name, Is.EqualTo(updatedProductName));
+        });
+    }
+
+    [Test]
     public async Task PostProdInvoice_I18_020_WhenLineInsertFails_ReturnsSanitizedProblemAndDoesNotPersistAggregate()
     {
         var tenantId = Guid.NewGuid();
