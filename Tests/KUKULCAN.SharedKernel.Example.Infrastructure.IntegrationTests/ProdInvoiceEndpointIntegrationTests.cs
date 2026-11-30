@@ -636,6 +636,76 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
         });
     }
 
+    [TestCase("provider")]
+    [TestCase("product")]
+    public async Task PostProdInvoice_I18_019_WithNonexistentProviderOrProductReference_ReturnsNotFoundAndDoesNotPersistProdInvoiceOrLines(
+        string invalidReference)
+    {
+        var tenantId = Guid.NewGuid();
+        var providerId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var nonexistentReferenceId = Guid.NewGuid();
+        const string invoiceNumber = "PUR-I18-019-NONEXISTENT-REFERENCE";
+
+        await using (var seedContext = CreateDbContext(tenantId))
+        {
+            seedContext.Providers.Add(new Provider
+            {
+                Id = providerId,
+                TenantId = tenantId,
+                Name = "I18-019 Supplier",
+                City = "Madrid",
+                State = "Madrid",
+                PostalCode = "28001"
+            });
+            seedContext.Products.Add(new Product
+            {
+                Id = productId,
+                TenantId = tenantId,
+                Code = "I18-019-P01",
+                Name = "I18-019 Product"
+            });
+            await seedContext.SaveChangesAsync();
+        }
+
+        await using var factory = new ProdInvoiceTestApplicationFactory(ConnectionString, ProviderName, tenantId);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+
+        using var response = await client.PostAsJsonAsync(
+            "/api/example/prod-invoices",
+            new
+            {
+                providerId = invalidReference == "provider" ? nonexistentReferenceId : providerId,
+                invoiceNumber,
+                issuedAt = DateTimeOffset.UtcNow,
+                lines = new[]
+                {
+                    new
+                    {
+                        lineNumber = 1,
+                        productId = invalidReference == "product" ? nonexistentReferenceId : productId,
+                        quantity = 2m,
+                        unitPrice = 10.00m
+                    }
+                }
+            });
+
+        await using var verificationContext = CreateDbContext(tenantId);
+        var persistedInvoiceCount = await verificationContext.ProdInvoices
+            .CountAsync(invoice => invoice.TenantId == tenantId);
+        var persistedLineCount = await verificationContext.ProdInvoiceLines
+            .CountAsync(line => line.TenantId == tenantId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(persistedInvoiceCount, Is.Zero,
+                "A ProdInvoice with a nonexistent Provider or Product reference must not persist its header.");
+            Assert.That(persistedLineCount, Is.Zero,
+                "A ProdInvoice with a nonexistent Provider or Product reference must not persist any lines.");
+        });
+    }
+
     [Test]
     public async Task PostProdInvoice_WithFractionalQuantity_ReturnsBadRequestAndDoesNotPersistProdInvoiceOrLines()
     {
