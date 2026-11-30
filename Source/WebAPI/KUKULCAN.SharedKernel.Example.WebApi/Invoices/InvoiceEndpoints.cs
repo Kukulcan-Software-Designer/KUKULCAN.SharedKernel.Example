@@ -78,11 +78,12 @@ public static class InvoiceEndpoints
             });
         }
 
-        if (request.Lines.Any(line => line.Quantity <= 0m))
+        if (request.Lines.Any(line =>
+                line.Quantity <= 0m || line.Quantity != decimal.Truncate(line.Quantity)))
         {
             return HttpResults.ValidationProblem(new Dictionary<string, string[]>
             {
-                [nameof(InvoiceLineCreateRequest.Quantity)] = ["Quantity must be greater than zero."]
+                [nameof(InvoiceLineCreateRequest.Quantity)] = ["Quantity must be a positive whole number."]
             });
         }
 
