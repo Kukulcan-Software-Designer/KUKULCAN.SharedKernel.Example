@@ -716,12 +716,12 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
     }
 
 
-    [TestCase(1, 0, 12, nameof(ProdInvoiceLineCreateRequest.Quantity))]
-    [TestCase(1, -1, 12, nameof(ProdInvoiceLineCreateRequest.Quantity))]
-    [TestCase(0, 10, 12, nameof(ProdInvoiceLineCreateRequest.LineNumber))]
-    [TestCase(-1, 10, 12, nameof(ProdInvoiceLineCreateRequest.LineNumber))]
-    [TestCase(1, 10, 0, nameof(ProdInvoiceLineCreateRequest.UnitPrice))]
-    [TestCase(1, 10, -1, nameof(ProdInvoiceLineCreateRequest.UnitPrice))]
+    [TestCase(1, 0, 12, "Quantity")]
+    [TestCase(1, -1, 12, "Quantity")]
+    [TestCase(0, 10, 12, "LineNumber")]
+    [TestCase(-1, 10, 12, "LineNumber")]
+    [TestCase(1, 10, 0, "UnitPrice")]
+    [TestCase(1, 10, -1, "UnitPrice")]
     public async Task PostProdInvoice_WithNonPositiveLineValues_ReturnsBadRequestAndDoesNotPersistProdInvoiceOrLines(
         int lineNumber,
         int quantity,
@@ -739,7 +739,7 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
     public async Task PostProdInvoice_WithEmptyLines_ReturnsBadRequestAndDoesNotPersistProdInvoiceOrLines()
     {
         await AssertRejectedProdInvoiceCreateAsync(
-            nameof(ProdInvoiceCreateRequest.Lines),
+            "Lines",
             includeLine: false);
     }
 
@@ -747,7 +747,7 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
     public async Task PostProdInvoice_WithoutLines_ReturnsBadRequestAndDoesNotPersistProdInvoiceOrLines()
     {
         await AssertRejectedProdInvoiceCreateAsync(
-            nameof(ProdInvoiceCreateRequest.Lines),
+            "Lines",
             includeLine: false,
             includeLinesProperty: false);
     }
