@@ -94,6 +94,14 @@ public static class InvoiceEndpoints
             });
         }
 
+        if (request.Lines.Any(line => line.LineNumber <= 0))
+        {
+            return HttpResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(InvoiceLineCreateRequest.LineNumber)] = ["LineNumber must be greater than zero."]
+            });
+        }
+
         if (tenantContext.TenantId == Guid.Empty)
         {
             return HttpResults.Forbid();
