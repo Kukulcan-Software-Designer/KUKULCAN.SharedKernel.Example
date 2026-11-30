@@ -636,8 +636,6 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
         });
     }
 
-    [TestCase("provider")]
-
     [Test]
     public async Task PostProdInvoice_I18_020_WhenLineInsertFails_ReturnsSanitizedProblemAndDoesNotPersistAggregate()
     {
@@ -731,6 +729,7 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
         }
     }
 
+    [TestCase("provider")]
     [TestCase("product")]
     public async Task PostProdInvoice_I18_019_WithNonexistentProviderOrProductReference_ReturnsNotFoundAndDoesNotPersistProdInvoiceOrLines(
         string invalidReference)
