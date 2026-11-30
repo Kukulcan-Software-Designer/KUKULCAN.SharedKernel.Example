@@ -59,8 +59,11 @@ builder.Services.AddProblemDetails(options =>
 {
     options.CustomizeProblemDetails = context =>
     {
-        context.ProblemDetails.Title = "An unexpected error occurred.";
-        context.ProblemDetails.Detail = "The request could not be completed.";
+        if (context.ProblemDetails.Status == StatusCodes.Status500InternalServerError)
+        {
+            context.ProblemDetails.Title = "An unexpected error occurred.";
+            context.ProblemDetails.Detail = "The request could not be completed.";
+        }
     };
 });
 builder.Services.AddOpenApi();
