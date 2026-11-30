@@ -4,6 +4,7 @@ using KUKULCAN.SharedKernel.Database.Abstractions;
 using KUKULCAN.SharedKernel.Example.Domain.Entities;
 using KUKULCAN.SharedKernel.Example.Infrastructure.Persistence;
 using KUKULCAN.SharedKernel.Example.WebApi.Pagination;
+using KUKULCAN.SharedKernel.Example.WebApi.Concurrency;
 using Microsoft.EntityFrameworkCore;
 using HttpResults = Microsoft.AspNetCore.Http.Results;
 
@@ -65,44 +66,36 @@ public static class WarehouseEndpoints
             .Produces<WarehouseListItemResponse>(StatusCodes.Status200OK)
             .ProducesValidationProblem(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status403Forbidden)
-            .Produces(StatusCodes.Status404NotFound);
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status409Conflict);
 
         return endpoints;
     }
 
     private static async Task<IResult> GetWarehouseByIdAsync(string id,
         [Microsoft.AspNetCore.Mvc.FromServices] ExampleDbContext context, ITenantContext tenantContext,
+        HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         if (!Guid.TryParse(id, out Guid parsedId))
-        {
-            return HttpResults.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Invalid route parameter",
-                detail: "The identifier must be a valid GUID.");
-        }
+            return HttpResults.Problem(statusCode: StatusCodes.Status400BadRequest,
+                title: "Invalid route parameter", detail: "The identifier must be a valid GUID.");
 
         if (tenantContext.TenantId == Guid.Empty)
-        {
             return HttpResults.Forbid();
-        }
 
-        WarehouseListItemResponse? warehouse = await context.Warehouses
+        Warehouse? warehouse = await context.Warehouses
             .AsNoTracking()
-            .Where(entity =>
+            .SingleOrDefaultAsync(entity =>
                 entity.Id == parsedId
-                && entity.TenantId == tenantContext.TenantId)
-            .Select(entity => new WarehouseListItemResponse(
-                entity.Id,
-                entity.Name,
-                entity.City,
-                entity.State,
-                entity.PostalCode))
-            .SingleOrDefaultAsync(cancellationToken);
+                && entity.TenantId == tenantContext.TenantId,
+                cancellationToken);
 
-        return warehouse is null
-            ? HttpResults.NotFound()
-            : HttpResults.Ok(warehouse);
+        if (warehouse is null)
+            return HttpResults.NotFound();
+
+        httpContext.Response.Headers["ETag"] = EntityVersionEtag.Format(warehouse.Version);
+        return HttpResults.Ok(new WarehouseListItemResponse(warehouse.Id, warehouse.Name, warehouse.City, warehouse.State, warehouse.PostalCode));
     }
 
     private static string NormalizeSearchText(string value)
@@ -328,6 +321,8 @@ public static class WarehouseEndpoints
     private static async Task<IResult> UpdateWarehouseAsync(
         string id,
         WarehouseCreateRequest request,
+        HttpRequest httpRequest,
+        HttpContext httpContext,
         [Microsoft.AspNetCore.Mvc.FromServices] ExampleDbContext context,
         ITenantContext tenantContext,
         CancellationToken cancellationToken)
@@ -357,19 +352,39 @@ public static class WarehouseEndpoints
         if (tenantContext.TenantId == Guid.Empty)
             return HttpResults.Forbid();
 
-        Warehouse? entity = await context.Warehouses.SingleOrDefaultAsync(warehouse =>
+        Warehouse? entity = await context.Warehouses.AsNoTracking().SingleOrDefaultAsync(warehouse =>
             warehouse.Id == parsedId && warehouse.TenantId == tenantContext.TenantId, cancellationToken);
         if (entity is null)
             return HttpResults.NotFound();
 
-        entity.Name = name;
-        entity.City = city;
-        entity.State = state;
-        entity.PostalCode = postalCode;
-        await context.SaveChangesAsync(cancellationToken);
+        string ifMatch = httpRequest.Headers["If-Match"].ToString();
+        int expectedVersion = entity.Version;
+        if (!string.IsNullOrWhiteSpace(ifMatch)
+            && !EntityVersionEtag.TryParseStrong(ifMatch, out expectedVersion))
+            return HttpResults.Problem(statusCode: StatusCodes.Status400BadRequest,
+                title: "Invalid If-Match header",
+                detail: "If-Match must contain one strong ETag with a positive integer version.");
 
-        return HttpResults.Ok(new WarehouseListItemResponse(
-            entity.Id, entity.Name, entity.City, entity.State, entity.PostalCode));
+        int updated = await context.Warehouses
+            .Where(warehouse => warehouse.Id == parsedId && warehouse.TenantId == tenantContext.TenantId && warehouse.Version == expectedVersion)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(warehouse => warehouse.Name, name)
+                .SetProperty(warehouse => warehouse.City, city)
+                .SetProperty(warehouse => warehouse.State, state)
+                .SetProperty(warehouse => warehouse.PostalCode, postalCode)
+                .SetProperty(warehouse => warehouse.Version, warehouse => warehouse.Version + 1),
+                cancellationToken);
+
+        if (updated == 0)
+        {
+            bool stillExists = await context.Warehouses.AnyAsync(warehouse =>
+                warehouse.Id == parsedId && warehouse.TenantId == tenantContext.TenantId,
+                cancellationToken);
+            return stillExists ? HttpResults.Conflict() : HttpResults.NotFound();
+        }
+
+        httpContext.Response.Headers["ETag"] = EntityVersionEtag.Format(expectedVersion + 1);
+        return HttpResults.Ok(new WarehouseListItemResponse(entity.Id, name, city, state, postalCode));
     }
 
 }

@@ -4,6 +4,7 @@ using KUKULCAN.SharedKernel.Database.Abstractions;
 using KUKULCAN.SharedKernel.Example.Domain.Entities;
 using KUKULCAN.SharedKernel.Example.Infrastructure.Persistence;
 using KUKULCAN.SharedKernel.Example.WebApi.Pagination;
+using KUKULCAN.SharedKernel.Example.WebApi.Concurrency;
 using Microsoft.EntityFrameworkCore;
 using HttpResults = Microsoft.AspNetCore.Http.Results;
 
@@ -65,7 +66,8 @@ public static class ProviderEndpoints
             .Produces<ProviderListItemResponse>(StatusCodes.Status200OK)
             .ProducesValidationProblem(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status403Forbidden)
-            .Produces(StatusCodes.Status404NotFound);
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status409Conflict);
 
         return endpoints;
     }
@@ -120,39 +122,28 @@ public static class ProviderEndpoints
 
     private static async Task<IResult> GetProviderByIdAsync(string id,
         [Microsoft.AspNetCore.Mvc.FromServices] ExampleDbContext context, ITenantContext tenantContext,
+        HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         if (!Guid.TryParse(id, out Guid parsedId))
-        {
-            return HttpResults.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Invalid route parameter",
-                detail: "The identifier must be a valid GUID.");
-        }
+            return HttpResults.Problem(statusCode: StatusCodes.Status400BadRequest,
+                title: "Invalid route parameter", detail: "The identifier must be a valid GUID.");
 
         if (tenantContext.TenantId == Guid.Empty)
-        {
             return HttpResults.Forbid();
-        }
 
-        ProviderListItemResponse? provider = await context.Providers
+        Provider? provider = await context.Providers
             .AsNoTracking()
-            .Where(entity =>
+            .SingleOrDefaultAsync(entity =>
                 entity.Id == parsedId
-                && entity.TenantId == tenantContext.TenantId
-                && !entity.IsDeleted)
-            .Select(entity => new ProviderListItemResponse(
-                entity.Id,
-                entity.Name,
-                entity.City,
-                entity.State,
-                entity.PostalCode,
-                entity.IsDeleted))
-            .SingleOrDefaultAsync(cancellationToken);
+                && entity.TenantId == tenantContext.TenantId && !provider.IsDeleted,
+                cancellationToken);
 
-        return provider is null
-            ? HttpResults.NotFound()
-            : HttpResults.Ok(provider);
+        if (provider is null)
+            return HttpResults.NotFound();
+
+        httpContext.Response.Headers["ETag"] = EntityVersionEtag.Format(provider.Version);
+        return HttpResults.Ok(new ProviderListItemResponse(provider.Id, provider.Name, provider.City, provider.State, provider.PostalCode, provider.IsDeleted));
     }
 
     private static string NormalizeSearchText(string value)
@@ -308,6 +299,8 @@ public static class ProviderEndpoints
     private static async Task<IResult> UpdateProviderAsync(
         string id,
         ProviderCreateRequest request,
+        HttpRequest httpRequest,
+        HttpContext httpContext,
         [Microsoft.AspNetCore.Mvc.FromServices] ExampleDbContext context,
         ITenantContext tenantContext,
         CancellationToken cancellationToken)
@@ -337,20 +330,40 @@ public static class ProviderEndpoints
         if (tenantContext.TenantId == Guid.Empty)
             return HttpResults.Forbid();
 
-        Provider? entity = await context.Providers.SingleOrDefaultAsync(provider =>
+        Provider? entity = await context.Providers.AsNoTracking().SingleOrDefaultAsync(provider =>
             provider.Id == parsedId && provider.TenantId == tenantContext.TenantId && !provider.IsDeleted,
             cancellationToken);
         if (entity is null)
             return HttpResults.NotFound();
 
-        entity.Name = name;
-        entity.City = city;
-        entity.State = state;
-        entity.PostalCode = postalCode;
-        await context.SaveChangesAsync(cancellationToken);
+        string ifMatch = httpRequest.Headers["If-Match"].ToString();
+        int expectedVersion = entity.Version;
+        if (!string.IsNullOrWhiteSpace(ifMatch)
+            && !EntityVersionEtag.TryParseStrong(ifMatch, out expectedVersion))
+            return HttpResults.Problem(statusCode: StatusCodes.Status400BadRequest,
+                title: "Invalid If-Match header",
+                detail: "If-Match must contain one strong ETag with a positive integer version.");
 
-        return HttpResults.Ok(new ProviderListItemResponse(
-            entity.Id, entity.Name, entity.City, entity.State, entity.PostalCode, entity.IsDeleted));
+        int updated = await context.Providers
+            .Where(provider => provider.Id == parsedId && provider.TenantId == tenantContext.TenantId && !provider.IsDeleted && provider.Version == expectedVersion)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(provider => provider.Name, name)
+                .SetProperty(provider => provider.City, city)
+                .SetProperty(provider => provider.State, state)
+                .SetProperty(provider => provider.PostalCode, postalCode)
+                .SetProperty(provider => provider.Version, provider => provider.Version + 1),
+                cancellationToken);
+
+        if (updated == 0)
+        {
+            bool stillExists = await context.Providers.AnyAsync(provider =>
+                provider.Id == parsedId && provider.TenantId == tenantContext.TenantId && !provider.IsDeleted,
+                cancellationToken);
+            return stillExists ? HttpResults.Conflict() : HttpResults.NotFound();
+        }
+
+        httpContext.Response.Headers["ETag"] = EntityVersionEtag.Format(expectedVersion + 1);
+        return HttpResults.Ok(new ProviderListItemResponse(entity.Id, name, city, state, postalCode, entity.IsDeleted));
     }
 
 }

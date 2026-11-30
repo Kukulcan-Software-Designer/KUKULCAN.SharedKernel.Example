@@ -4,6 +4,7 @@ using KUKULCAN.SharedKernel.Database.Abstractions;
 using KUKULCAN.SharedKernel.Example.Domain.Entities;
 using KUKULCAN.SharedKernel.Example.Infrastructure.Persistence;
 using KUKULCAN.SharedKernel.Example.WebApi.Pagination;
+using KUKULCAN.SharedKernel.Example.WebApi.Concurrency;
 using Microsoft.EntityFrameworkCore;
 using HttpResults = Microsoft.AspNetCore.Http.Results;
 
@@ -65,7 +66,8 @@ public static class ClientEndpoints
             .Produces<ClientListItemResponse>(StatusCodes.Status200OK)
             .ProducesValidationProblem(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status403Forbidden)
-            .Produces(StatusCodes.Status404NotFound);
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status409Conflict);
 
         return endpoints;
     }
@@ -120,39 +122,28 @@ public static class ClientEndpoints
 
     private static async Task<IResult> GetClientByIdAsync(string id,
         [Microsoft.AspNetCore.Mvc.FromServices] ExampleDbContext context, ITenantContext tenantContext,
+        HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         if (!Guid.TryParse(id, out Guid parsedId))
-        {
-            return HttpResults.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Invalid route parameter",
-                detail: "The identifier must be a valid GUID.");
-        }
+            return HttpResults.Problem(statusCode: StatusCodes.Status400BadRequest,
+                title: "Invalid route parameter", detail: "The identifier must be a valid GUID.");
 
         if (tenantContext.TenantId == Guid.Empty)
-        {
             return HttpResults.Forbid();
-        }
 
-        ClientListItemResponse? client = await context.Clients
+        Client? client = await context.Clients
             .AsNoTracking()
-            .Where(entity =>
+            .SingleOrDefaultAsync(entity =>
                 entity.Id == parsedId
-                && entity.TenantId == tenantContext.TenantId
-                && !entity.IsDeleted)
-            .Select(entity => new ClientListItemResponse(
-                entity.Id,
-                entity.Name,
-                entity.City,
-                entity.State,
-                entity.PostalCode,
-                entity.IsDeleted))
-            .SingleOrDefaultAsync(cancellationToken);
+                && entity.TenantId == tenantContext.TenantId && !client.IsDeleted,
+                cancellationToken);
 
-        return client is null
-            ? HttpResults.NotFound()
-            : HttpResults.Ok(client);
+        if (client is null)
+            return HttpResults.NotFound();
+
+        httpContext.Response.Headers["ETag"] = EntityVersionEtag.Format(client.Version);
+        return HttpResults.Ok(new ClientListItemResponse(client.Id, client.Name, client.City, client.State, client.PostalCode, client.IsDeleted));
     }
 
     private static string NormalizeSearchText(string value)
@@ -308,6 +299,8 @@ public static class ClientEndpoints
     private static async Task<IResult> UpdateClientAsync(
         string id,
         ClientCreateRequest request,
+        HttpRequest httpRequest,
+        HttpContext httpContext,
         [Microsoft.AspNetCore.Mvc.FromServices] ExampleDbContext context,
         ITenantContext tenantContext,
         CancellationToken cancellationToken)
@@ -337,20 +330,40 @@ public static class ClientEndpoints
         if (tenantContext.TenantId == Guid.Empty)
             return HttpResults.Forbid();
 
-        Client? entity = await context.Clients.SingleOrDefaultAsync(client =>
+        Client? entity = await context.Clients.AsNoTracking().SingleOrDefaultAsync(client =>
             client.Id == parsedId && client.TenantId == tenantContext.TenantId && !client.IsDeleted,
             cancellationToken);
         if (entity is null)
             return HttpResults.NotFound();
 
-        entity.Name = name;
-        entity.City = city;
-        entity.State = state;
-        entity.PostalCode = postalCode;
-        await context.SaveChangesAsync(cancellationToken);
+        string ifMatch = httpRequest.Headers["If-Match"].ToString();
+        int expectedVersion = entity.Version;
+        if (!string.IsNullOrWhiteSpace(ifMatch)
+            && !EntityVersionEtag.TryParseStrong(ifMatch, out expectedVersion))
+            return HttpResults.Problem(statusCode: StatusCodes.Status400BadRequest,
+                title: "Invalid If-Match header",
+                detail: "If-Match must contain one strong ETag with a positive integer version.");
 
-        return HttpResults.Ok(new ClientListItemResponse(
-            entity.Id, entity.Name, entity.City, entity.State, entity.PostalCode, entity.IsDeleted));
+        int updated = await context.Clients
+            .Where(client => client.Id == parsedId && client.TenantId == tenantContext.TenantId && !client.IsDeleted && client.Version == expectedVersion)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(client => client.Name, name)
+                .SetProperty(client => client.City, city)
+                .SetProperty(client => client.State, state)
+                .SetProperty(client => client.PostalCode, postalCode)
+                .SetProperty(client => client.Version, client => client.Version + 1),
+                cancellationToken);
+
+        if (updated == 0)
+        {
+            bool stillExists = await context.Clients.AnyAsync(client =>
+                client.Id == parsedId && client.TenantId == tenantContext.TenantId && !client.IsDeleted,
+                cancellationToken);
+            return stillExists ? HttpResults.Conflict() : HttpResults.NotFound();
+        }
+
+        httpContext.Response.Headers["ETag"] = EntityVersionEtag.Format(expectedVersion + 1);
+        return HttpResults.Ok(new ClientListItemResponse(entity.Id, name, city, state, postalCode, entity.IsDeleted));
     }
 
 }
