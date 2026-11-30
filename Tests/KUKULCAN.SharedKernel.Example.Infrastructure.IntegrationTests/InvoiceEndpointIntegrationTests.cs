@@ -616,6 +616,97 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
     }
 
     [TestCase("client")]
+
+    [Test]
+    public async Task PostInvoice_I18_020_WhenLineInsertFails_ReturnsSanitizedProblemAndDoesNotPersistAggregate()
+    {
+        var tenantId = Guid.NewGuid();
+        var clientId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var blockedQuantity = Convert.ToInt32(Guid.NewGuid().ToString("N")[..7], 16) + 1;
+        var invoiceNumber = $"SALE-I18-020-{Guid.NewGuid():N}";
+
+        await using (var seedContext = CreateDbContext(tenantId))
+        {
+            seedContext.Clients.Add(new Client
+            {
+                Id = clientId,
+                TenantId = tenantId,
+                Name = "I18-020 Customer"
+            });
+            seedContext.Products.Add(new Product
+            {
+                Id = productId,
+                TenantId = tenantId,
+                Code = $"I18-020-{Guid.NewGuid():N}"[..13],
+                Name = "I18-020 Product"
+            });
+            await seedContext.SaveChangesAsync();
+        }
+
+        await using var constraintContext = CreateDbContext(tenantId);
+        var failureConstraint = await DocumentLinePersistenceFailureConstraint.AddAsync(
+            constraintContext,
+            ProviderName,
+            "InvoiceLines",
+            blockedQuantity);
+
+        try
+        {
+            await using var factory = new InvoiceTestApplicationFactory(ConnectionString, ProviderName, tenantId);
+            using var client = CreateAuthenticatedClient(factory, tenantId);
+            using var response = await client.PostAsJsonAsync(
+                "/api/example/invoices",
+                new
+                {
+                    clientId,
+                    invoiceNumber,
+                    issuedAt = DateTimeOffset.UtcNow,
+                    lines = new[]
+                    {
+                        new
+                        {
+                            lineNumber = 1,
+                            productId,
+                            quantity = blockedQuantity,
+                            unitPrice = 10m
+                        }
+                    }
+                });
+
+            var responseBody = await response.Content.ReadAsStringAsync();
+
+            await using var verificationContext = CreateDbContext(tenantId);
+            var persistedInvoiceCount = await verificationContext.Invoices
+                .CountAsync(invoice =>
+                    invoice.TenantId == tenantId &&
+                    invoice.InvoiceNumber == invoiceNumber);
+            var persistedLineCount = await verificationContext.InvoiceLines
+                .CountAsync(line =>
+                    line.TenantId == tenantId &&
+                    line.ProductId == productId);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.InternalServerError));
+                Assert.That(response.Content.Headers.ContentType?.MediaType,
+                    Is.EqualTo("application/problem+json"));
+                Assert.That(responseBody, Does.Not.Contain(failureConstraint.Name),
+                    "The database constraint name must not leak in the HTTP response.");
+                Assert.That(persistedInvoiceCount, Is.Zero,
+                    "The invoice header must be rolled back when line persistence fails.");
+                Assert.That(persistedLineCount, Is.Zero,
+                    "No invoice line may remain persisted after the aggregate failure.");
+            });
+        }
+        finally
+        {
+            await DocumentLinePersistenceFailureConstraint.DropAsync(
+                constraintContext,
+                failureConstraint);
+        }
+    }
+
     [TestCase("product")]
     public async Task PostInvoice_I18_019_WithNonexistentClientOrProductReference_ReturnsNotFoundAndDoesNotPersistInvoiceOrLines(
         string invalidReference)
