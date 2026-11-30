@@ -136,7 +136,7 @@ public static class ProviderEndpoints
             .AsNoTracking()
             .SingleOrDefaultAsync(entity =>
                 entity.Id == parsedId
-                && entity.TenantId == tenantContext.TenantId && !provider.IsDeleted,
+                && entity.TenantId == tenantContext.TenantId && !entity.IsDeleted,
                 cancellationToken);
 
         if (provider is null)
