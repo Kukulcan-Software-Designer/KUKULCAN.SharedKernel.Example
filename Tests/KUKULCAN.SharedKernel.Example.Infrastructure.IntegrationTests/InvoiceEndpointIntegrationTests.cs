@@ -801,6 +801,82 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
         }
     }
 
+    [Test]
+    public async Task PostInvoice_I18_024_WithForeignTenantClientReference_ReturnsNotFoundAndDoesNotPersistInvoiceOrLines()
+    {
+        var tenantA = Guid.NewGuid();
+        var tenantB = Guid.NewGuid();
+        var foreignClientId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        const string invoiceNumber = "SALE-I18-024-FOREIGN-CLIENT";
+
+        await using (var tenantAContext = CreateDbContext(tenantA))
+        {
+            tenantAContext.Products.Add(new Product
+            {
+                Id = productId,
+                TenantId = tenantA,
+                Code = "I18-024-P01",
+                Name = "I18-024 Product"
+            });
+            await tenantAContext.SaveChangesAsync();
+        }
+
+        await using (var tenantBContext = CreateDbContext(tenantB))
+        {
+            tenantBContext.Clients.Add(new Client
+            {
+                Id = foreignClientId,
+                TenantId = tenantB,
+                Name = "I18-024 Foreign Tenant Client"
+            });
+            await tenantBContext.SaveChangesAsync();
+        }
+
+        await using var factory = new InvoiceTestApplicationFactory(ConnectionString, ProviderName, tenantA);
+        using var client = CreateAuthenticatedClient(factory, tenantA);
+        using var response = await client.PostAsJsonAsync(
+            "/api/example/invoices",
+            new
+            {
+                clientId = foreignClientId,
+                invoiceNumber,
+                issuedAt = DateTimeOffset.UtcNow,
+                lines = new[]
+                {
+                    new
+                    {
+                        lineNumber = 1,
+                        productId,
+                        quantity = 2m,
+                        unitPrice = 10.00m
+                    }
+                }
+            });
+
+        await using var tenantAVerificationContext = CreateDbContext(tenantA);
+        await using var tenantBVerificationContext = CreateDbContext(tenantB);
+        var persistedInvoiceCount = await tenantAVerificationContext.Invoices
+            .CountAsync(invoice => invoice.TenantId == tenantA);
+        var persistedLineCount = await tenantAVerificationContext.InvoiceLines
+            .CountAsync(line => line.TenantId == tenantA);
+        var foreignClient = await tenantBVerificationContext.Clients
+            .SingleOrDefaultAsync(entity => entity.Id == foreignClientId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound),
+                "A Client owned by another tenant must be hidden from the authenticated tenant.");
+            Assert.That(persistedInvoiceCount, Is.Zero,
+                "A foreign-tenant Client reference must not persist an Invoice header.");
+            Assert.That(persistedLineCount, Is.Zero,
+                "A foreign-tenant Client reference must not persist any InvoiceLine.");
+            Assert.That(foreignClient, Is.Not.Null,
+                "The foreign Client must remain present in its owning tenant.");
+            Assert.That(foreignClient!.TenantId, Is.EqualTo(tenantB));
+        });
+    }
+
     [TestCase("client")]
     [TestCase("product")]
     public async Task PostInvoice_I18_019_WithNonexistentClientOrProductReference_ReturnsNotFoundAndDoesNotPersistInvoiceOrLines(
