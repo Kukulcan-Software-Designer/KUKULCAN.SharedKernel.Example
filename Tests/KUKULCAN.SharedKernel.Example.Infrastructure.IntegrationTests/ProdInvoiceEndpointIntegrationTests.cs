@@ -957,7 +957,9 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
         await using var verificationContext = CreateDbContext(tenantId);
         var invoiceCount = await verificationContext.ProdInvoices.CountAsync(entity => entity.TenantId == tenantId);
         var lineCount = await verificationContext.ProdInvoiceLines.CountAsync(entity => entity.TenantId == tenantId);
-        var persistedProvider = await verificationContext.Providers.SingleAsync(entity => entity.Id == providerId);
+        var persistedProvider = await verificationContext.Providers
+            .IgnoreQueryFilters()
+            .SingleAsync(entity => entity.Id == providerId);
 
         Assert.Multiple(() =>
         {
