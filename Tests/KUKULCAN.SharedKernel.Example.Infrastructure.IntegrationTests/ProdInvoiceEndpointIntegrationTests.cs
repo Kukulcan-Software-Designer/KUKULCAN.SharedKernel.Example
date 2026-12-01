@@ -828,6 +828,85 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
         }
     }
 
+    [Test]
+    public async Task PostProdInvoice_I18_024_WithForeignTenantProviderReference_ReturnsNotFoundAndDoesNotPersistProdInvoiceOrLines()
+    {
+        var tenantA = Guid.NewGuid();
+        var tenantB = Guid.NewGuid();
+        var foreignProviderId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        const string invoiceNumber = "PUR-I18-024-FOREIGN-PROVIDER";
+
+        await using (var tenantAContext = CreateDbContext(tenantA))
+        {
+            tenantAContext.Products.Add(new Product
+            {
+                Id = productId,
+                TenantId = tenantA,
+                Code = "I18-024-P01",
+                Name = "I18-024 Product"
+            });
+            await tenantAContext.SaveChangesAsync();
+        }
+
+        await using (var tenantBContext = CreateDbContext(tenantB))
+        {
+            tenantBContext.Providers.Add(new Provider
+            {
+                Id = foreignProviderId,
+                TenantId = tenantB,
+                Name = "I18-024 Foreign Tenant Provider",
+                City = "Madrid",
+                State = "Madrid",
+                PostalCode = "28001"
+            });
+            await tenantBContext.SaveChangesAsync();
+        }
+
+        await using var factory = new ProdInvoiceTestApplicationFactory(ConnectionString, ProviderName, tenantA);
+        using var client = CreateAuthenticatedClient(factory, tenantA);
+        using var response = await client.PostAsJsonAsync(
+            "/api/example/prod-invoices",
+            new
+            {
+                providerId = foreignProviderId,
+                invoiceNumber,
+                issuedAt = DateTimeOffset.UtcNow,
+                lines = new[]
+                {
+                    new
+                    {
+                        lineNumber = 1,
+                        productId,
+                        quantity = 2m,
+                        unitPrice = 10.00m
+                    }
+                }
+            });
+
+        await using var tenantAVerificationContext = CreateDbContext(tenantA);
+        await using var tenantBVerificationContext = CreateDbContext(tenantB);
+        var persistedInvoiceCount = await tenantAVerificationContext.ProdInvoices
+            .CountAsync(invoice => invoice.TenantId == tenantA);
+        var persistedLineCount = await tenantAVerificationContext.ProdInvoiceLines
+            .CountAsync(line => line.TenantId == tenantA);
+        var foreignProvider = await tenantBVerificationContext.Providers
+            .SingleOrDefaultAsync(entity => entity.Id == foreignProviderId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound),
+                "A Provider owned by another tenant must be hidden from the authenticated tenant.");
+            Assert.That(persistedInvoiceCount, Is.Zero,
+                "A foreign-tenant Provider reference must not persist a ProdInvoice header.");
+            Assert.That(persistedLineCount, Is.Zero,
+                "A foreign-tenant Provider reference must not persist any ProdInvoiceLine.");
+            Assert.That(foreignProvider, Is.Not.Null,
+                "The foreign Provider must remain present in its owning tenant.");
+            Assert.That(foreignProvider!.TenantId, Is.EqualTo(tenantB));
+        });
+    }
+
     [TestCase("provider")]
     [TestCase("product")]
     public async Task PostProdInvoice_I18_019_WithNonexistentProviderOrProductReference_ReturnsNotFoundAndDoesNotPersistProdInvoiceOrLines(
