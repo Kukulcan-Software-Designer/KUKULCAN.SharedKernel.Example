@@ -1,6 +1,7 @@
 # Issue #18 — HTTP Test Matrix Addendum
 
-**Base document:** `Diseno_Funcional_WebAPI_Example.docx`, consolidated functional design v1.2, including the approved decisions D-01–D-14 and the approved Issue #18 scope.
+**Version:** 1.3 — approved clarification for deleted/inactive master references.
+**Base document:** `Diseno_Funcional_WebAPI_Example.docx`, consolidated functional design v1.3, including the approved decisions D-01–D-14, the approved Issue #18 scope, and the HTTP 404 rule for deleted/inactive references.
 **Branch:** `FEATURES/M4-Issue-18-WebAPI-Business`
 **Traceability workbook:** `Issue_18_T16-T17_I18-001-I18-037_Traceability.xlsx`
 **Purpose:** Define the HTTP acceptance cases owned by Issue #18 and make their expected observable behavior explicit before implementation.
@@ -59,7 +60,7 @@ The following maximum lengths are the acceptance limits for the editable fields.
 | I18-022 | Update concurrency | Submit two updates based on the same resource version; let the first succeed and then submit the stale update | First update returns HTTP 200; stale update returns HTTP 409 and does not overwrite the first update |
 | I18-023 | Stock concurrency | Submit two stock changes based on the same stock version; let the first succeed and then submit the stale change | First change returns HTTP 200; stale change returns HTTP 409 and does not overwrite the current stock state |
 | I18-024 | Tenant isolation on references | Attempt to create or update a document using a reference or tenant context belonging to another tenant | A foreign-tenant resource reference returns HTTP 404 Not Found to preserve tenant hiding; a mismatched tenant context is rejected by the approved authentication/tenant contract. No cross-tenant relationship or partial data is persisted |
-| I18-025 | Deleted master references | Attempt to create a new document using a deleted/inactive Client, Provider, or Product | The association is rejected according to the approved active-reference rule; no invalid association is persisted. Previously created documents and their line snapshots remain readable and unchanged |
+| I18-025 | Deleted master references | Attempt to create a new Invoice using a deleted/inactive Client or Product, or a new ProdInvoice using a deleted/inactive Provider or Product | HTTP 404 Not Found, using the same tenant-hiding behavior as nonexistent references (I18-019) and foreign-tenant references (I18-024/I18-034); no document header or lines are persisted. Previously created documents and their line snapshots remain readable and unchanged |
 | I18-026 | Integer quantity | Persist and retrieve a valid positive whole-number quantity | The exact integer quantity is preserved; fractional quantities are not part of the InvoiceLine or ProdInvoiceLine contract |
 | I18-027 | Decimal price | Persist and retrieve a valid price with supported decimal precision | The exact supported decimal value is preserved; no unintended rounding or truncation occurs |
 | I18-028 | Unit-price precision validation | Submit a UnitPrice with more than two fractional digits | HTTP 400; the price is not silently rounded or altered and no invalid data is persisted. Fractional Quantity values are rejected as non-integer line quantities under I18-017 and I18-018 |
@@ -72,6 +73,21 @@ The following maximum lengths are the acceptance limits for the editable fields.
 | I18-035 | Issue date validation | POST a document with an issue date that violates the approved creation-date rules | The request is rejected according to the approved date rule; no document or lines are persisted |
 | I18-036 | Header and line snapshots | Create a document with valid header and line data | The approved header and line snapshot fields are persisted with the values present at creation time |
 | I18-037 | Complete transaction rollback | Cause a failure after document creation has begun but before all lines complete | The transaction leaves no document header and no lines persisted |
+
+### I18-025 — deleted/inactive master references (version 1.3 clarification)
+
+The approved HTTP response for a deleted or inactive master reference is **404 Not Found**. The response must preserve the same tenant-hiding behavior as the response for a nonexistent reference (I18-019) or a foreign-tenant reference (I18-024/I18-034). The response must not disclose whether the reference exists but is deleted/inactive, does not exist, or belongs to another tenant.
+
+| Document creation request | Deleted/inactive reference | Expected result | Required persisted-state and history assertions |
+|---|---|---|---|
+| `POST /api/example/invoices` | `Client` | HTTP 404 Not Found | No `Invoice` header or `InvoiceLine` is persisted; the Client is not modified |
+| `POST /api/example/prod-invoices` | `Provider` | HTTP 404 Not Found | No `ProdInvoice` header or `ProdInvoiceLine` is persisted; the Provider is not modified |
+| `POST /api/example/invoices` | `Product` on any submitted line | HTTP 404 Not Found | No `Invoice` header or any `InvoiceLine` is persisted; the Product is not modified |
+| `POST /api/example/prod-invoices` | `Product` on any submitted line | HTTP 404 Not Found | No `ProdInvoice` header or any `ProdInvoiceLine` is persisted; the Product is not modified |
+
+The rule applies to the complete document aggregate: if any required master reference is deleted/inactive, the request is rejected and no header or line may remain persisted. A response for a deleted/inactive reference must be externally indistinguishable in status and tenant-hiding purpose from the corresponding nonexistent or foreign-tenant reference response. Previously created Invoices and ProdInvoices, including their line snapshots, remain readable and unchanged after a referenced master is deleted/inactivated.
+
+This clarification defines the reference-validation behavior for Issue #18; it does **not** move the Client/Provider soft-delete lifecycle implementation from Issue #19 into Issue #18. The case verifies rejection of new associations only.
 
 ### I18-020 — transaction rollback boundary
 
@@ -91,7 +107,7 @@ The following rules apply equally to `InvoiceLine` (sales invoices) and `ProdInv
 | Line-number uniqueness | Unique only within its parent document. | The pair `(InvoiceId, LineNumber)` or `(ProdInvoiceId, LineNumber)` is unique. The same `LineNumber` may be reused in another document. |
 | `ProductId` | Required on every line. | A line without a Product reference is invalid. |
 | Product tenant | The referenced Product must belong to the authenticated tenant. | Resolve the Product using the server-authenticated `TenantId`; never trust a tenant identifier supplied by the request. Foreign-tenant references are covered by I18-024 and I18-034. |
-| Product active state | A deleted Product cannot be used in a newly created document. | Reject a deleted Product for new associations. This must not delete, rewrite, or invalidate lines in documents created before the Product was deleted; deleted-master behavior is covered by I18-025. |
+| Product active state | A deleted/inactive Product cannot be used in a newly created document. | Reject a deleted/inactive Product with HTTP 404 Not Found, indistinguishable from a nonexistent or foreign-tenant reference. Do not persist the document header or any line. This must not delete, rewrite, or invalidate lines in documents created before the Product was deleted; deleted-master behavior is covered by I18-025. |
 | `Quantity` | Required, integer, and strictly positive. Fractional quantities are not permitted. | `Quantity > 0` and has no fractional component. Zero, negative, and fractional values are rejected. |
 | `UnitPrice` | Required and strictly positive. | `UnitPrice > 0`; zero and negative prices are rejected. |
 | `UnitPrice` precision | Decimal precision 18, scale 2. | At most 18 total digits and no more than 2 fractional digits. Values with additional fractional digits are rejected, not silently rounded. |
@@ -99,7 +115,7 @@ The following rules apply equally to `InvoiceLine` (sales invoices) and `ProdInv
 
 The line-number rule is scoped to the parent document, not globally to all documents. For example, line 1 may exist in both Invoice A and Invoice B, but Invoice A cannot contain two lines numbered 1. The corresponding relational uniqueness key is therefore the parent document identifier plus `LineNumber` (and `TenantId` as part of the physical key where required by the tenant-scoped EF model).
 
-These rules distinguish intrinsic line validation (I18-017 and I18-018) from reference validation and lifecycle rules. Nonexistent or foreign-tenant Products remain covered by I18-019, I18-024, and I18-034; deleted master references are covered by I18-025; UnitPrice precision is covered by I18-028; numeric boundaries are covered by I18-029; and duplicate line numbers are covered by I18-031. A rejection during persistence and aggregate rollback remain covered by I18-020 and I18-037.
+These rules distinguish intrinsic line validation (I18-017 and I18-018) from reference validation and lifecycle rules. Nonexistent Products are covered by I18-019; foreign-tenant references are covered by I18-024 and I18-034; deleted/inactive master references are covered by I18-025 and return HTTP 404 using the same tenant-hiding behavior. In all three cases, no document header or lines may be persisted. Historical documents and snapshots remain readable and unchanged. UnitPrice precision is covered by I18-028; numeric boundaries are covered by I18-029; and duplicate line numbers are covered by I18-031. A rejection during persistence and aggregate rollback remain covered by I18-020 and I18-037.
 
 ## I18-012 — warehouse-stock quantity update HTTP matrix
 
@@ -145,3 +161,11 @@ The following remain outside this Issue #18 implementation scope:
 - Accounting, posting, payment, or other document workflow not explicitly included in the approved Issue #18 design.
 
 The addendum is an acceptance specification, not authorization to implement every case in one change. Continue in small TDD slices, preserving the approved branch workflow and obtaining explicit authorization before any pull request merge.
+
+
+## Version history
+
+| Version | Changes |
+|---|---|
+| 1.3 | Approved clarification: deleted/inactive Client, Provider, or Product references used in new Invoice/ProdInvoice creation return HTTP 404 with the same tenant-hiding behavior as nonexistent and foreign-tenant references. No document header or lines are persisted; historical documents and snapshots remain readable and unchanged. |
+| 1.2 | Approved Issue #18 acceptance matrix and scope baseline, including cases I18-001–I18-037. |
