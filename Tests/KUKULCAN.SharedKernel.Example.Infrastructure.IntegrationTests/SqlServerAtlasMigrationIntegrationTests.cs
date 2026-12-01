@@ -35,15 +35,20 @@ public sealed class SqlServerAtlasMigrationIntegrationTests
                 "in the local environment to run this opt-in SQL Server integration test.");
         }
 
-        Assert.That(provider, Is.EqualTo("SqlServer"),
-            $"{ProviderEnvironmentVariable} must be set to SqlServer for this test.");
+        if (!string.Equals(provider, "SqlServer", StringComparison.Ordinal))
+        {
+            Assert.Ignore(
+                $"{ProviderEnvironmentVariable} is '{provider}'. " +
+                "This opt-in integration test runs only when the configured provider is SqlServer.");
+        }
 
-        var connectionStringBuilder = new SqlConnectionStringBuilder(connectionString!);
+        var sqlServerConnectionString = NormalizeSqlServerConnectionString(connectionString!);
+        var connectionStringBuilder = new SqlConnectionStringBuilder(sqlServerConnectionString);
         Assert.That(connectionStringBuilder.InitialCatalog, Is.EqualTo(ExpectedDatabaseName),
             $"The configured SQL Server database must be '{ExpectedDatabaseName}'. " +
             "The test refuses to apply migrations to another database.");
 
-        await using var context = CreateContext(connectionString!);
+        await using var context = CreateContext(sqlServerConnectionString);
 
         // Verify the configured instance/database is reachable before testing migrations.
         await context.Database.OpenConnectionAsync();
@@ -93,6 +98,44 @@ public sealed class SqlServerAtlasMigrationIntegrationTests
 
         Assert.That(appliedAfterFirstMigration, Is.SupersetOf(appliedBeforeMigration),
             "Migrations that were already applied must remain in the migration history.");
+    }
+
+    private static string NormalizeSqlServerConnectionString(string connectionString)
+    {
+        // SqlClient uses "Server=host,port", while some local environment
+        // configurations express the same endpoint as "Server=host;Port=port".
+        // Normalize only this endpoint syntax; credentials and other settings
+        // are passed through unchanged.
+        var values = new System.Data.Common.DbConnectionStringBuilder
+        {
+            ConnectionString = connectionString
+        };
+
+        if (values.TryGetValue("Port", out var portValue))
+        {
+            var serverKey = new[] { "Server", "Data Source", "Address", "Addr", "Network Address" }
+                .FirstOrDefault(values.ContainsKey);
+
+            if (serverKey is null || string.IsNullOrWhiteSpace(Convert.ToString(values[serverKey])))
+            {
+                throw new ArgumentException(
+                    "A SQL Server connection string containing 'Port' must also specify a server endpoint.",
+                    nameof(connectionString));
+            }
+
+            var server = Convert.ToString(values[serverKey])!;
+            if (server.Contains(',', StringComparison.Ordinal))
+            {
+                throw new ArgumentException(
+                    "Specify the SQL Server port either in the server endpoint (host,port) or as 'Port', not both.",
+                    nameof(connectionString));
+            }
+
+            values[serverKey] = $"{server},{portValue}";
+            values.Remove("Port");
+        }
+
+        return new SqlConnectionStringBuilder(values.ConnectionString).ConnectionString;
     }
 
     private static async Task<HashSet<string>> ReadTablesInExampleSchemaAsync(ExampleDbContext context)
