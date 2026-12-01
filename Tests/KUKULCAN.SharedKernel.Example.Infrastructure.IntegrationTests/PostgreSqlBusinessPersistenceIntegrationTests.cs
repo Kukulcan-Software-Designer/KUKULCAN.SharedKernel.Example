@@ -70,17 +70,25 @@ public sealed class PostgreSqlBusinessPersistenceIntegrationTests
         await context.SaveChangesAsync();
         context.ChangeTracker.Clear();
 
-        var disposableProductExists = await context.Products.IgnoreQueryFilters().AsNoTracking()
+        var visibleDisposableProduct = await context.Products.AsNoTracking()
             .AnyAsync(entity => entity.Id == disposableProduct.Id);
+        var retainedDisposableProduct = await context.Products
+            .IgnoreQueryFilters(["SoftDeleteFilter"])
+            .AsNoTracking()
+            .SingleAsync(entity => entity.Id == disposableProduct.Id);
         var disposableWarehouseExists = await context.Warehouses.IgnoreQueryFilters().AsNoTracking()
             .AnyAsync(entity => entity.Id == disposableWarehouse.Id);
 
         Assert.Multiple(() =>
         {
-            Assert.That(disposableProductExists, Is.False,
-                "An unreferenced product must be physically deletable.");
+            Assert.That(visibleDisposableProduct, Is.False,
+                "A product must be hidden from normal queries after removal.");
+            Assert.That(retainedDisposableProduct.IsDeleted, Is.True,
+                "An unreferenced product must be soft-deleted rather than physically deleted.");
+            Assert.That(retainedDisposableProduct.DeletedOn, Is.Not.Null,
+                "Product soft deletion must record when the product was deleted.");
             Assert.That(disposableWarehouseExists, Is.False,
-                "An unreferenced warehouse must be physically deletable.");
+                "An unreferenced warehouse must remain physically deletable.");
         });
 
         var persistedStock = await context.WarehouseStocks
@@ -268,8 +276,40 @@ public sealed class PostgreSqlBusinessPersistenceIntegrationTests
 
         var referencedProduct = await context.Products.SingleAsync(entity => entity.Id == product.Id);
         context.Products.Remove(referencedProduct);
-        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync(),
-            "A product referenced by stock and document lines must not be physically deleted.");
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        var visibleProduct = await context.Products.AsNoTracking()
+            .AnyAsync(entity => entity.Id == product.Id);
+        var deletedProduct = await context.Products
+            .IgnoreQueryFilters(["SoftDeleteFilter"])
+            .AsNoTracking()
+            .SingleAsync(entity => entity.Id == product.Id);
+        var retainedStock = await context.WarehouseStocks.AsNoTracking()
+            .SingleAsync(entity => entity.ProductId == product.Id);
+        var retainedSalesLine = await context.InvoiceLines.AsNoTracking()
+            .SingleAsync(entity => entity.ProductId == product.Id);
+        var retainedPurchaseLine = await context.ProdInvoiceLines.AsNoTracking()
+            .SingleAsync(entity => entity.ProductId == product.Id);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(visibleProduct, Is.False,
+                "A soft-deleted product must be hidden from normal queries.");
+            Assert.That(deletedProduct.IsDeleted, Is.True,
+                "Removing a referenced product must set its logical deletion state.");
+            Assert.That(deletedProduct.DeletedOn, Is.Not.Null);
+            Assert.That(retainedStock.ProductId, Is.EqualTo(product.Id),
+                "Soft deletion must preserve the warehouse-stock relationship.");
+            Assert.That(retainedSalesLine.ProductId, Is.EqualTo(product.Id));
+            Assert.That(retainedSalesLine.ProductCode, Is.EqualTo(product.Code));
+            Assert.That(retainedSalesLine.ProductName, Is.EqualTo(product.Name),
+                "Soft deletion must preserve sales-line snapshots.");
+            Assert.That(retainedPurchaseLine.ProductId, Is.EqualTo(product.Id));
+            Assert.That(retainedPurchaseLine.ProductCode, Is.EqualTo(product.Code));
+            Assert.That(retainedPurchaseLine.ProductName, Is.EqualTo(product.Name),
+                "Soft deletion must preserve purchase-line snapshots.");
+        });
     }
 
     private static async Task<Testcontainers.PostgreSql.PostgreSqlContainer> CreatePostgreSqlAsync()

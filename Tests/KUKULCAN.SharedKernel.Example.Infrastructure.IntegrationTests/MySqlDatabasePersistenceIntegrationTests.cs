@@ -522,8 +522,10 @@ public sealed class MySqlDatabasePersistenceIntegrationTests
 
         var clientToDelete = await context.Clients.SingleAsync(x => x.Id == client.Id, cancellationToken);
         var providerToDelete = await context.Providers.SingleAsync(x => x.Id == provider.Id, cancellationToken);
+        var productToDelete = await context.Products.SingleAsync(x => x.Id == product.Id, cancellationToken);
         context.Clients.Remove(clientToDelete);
         context.Providers.Remove(providerToDelete);
+        context.Products.Remove(productToDelete);
         await context.SaveChangesAsync(cancellationToken);
         context.ChangeTracker.Clear();
 
@@ -531,6 +533,9 @@ public sealed class MySqlDatabasePersistenceIntegrationTests
         var visibleProvider = await context.Providers.AsNoTracking().AnyAsync(x => x.Id == provider.Id, cancellationToken);
         var deletedClient = await context.Clients.IgnoreQueryFilters().AsNoTracking().SingleAsync(x => x.Id == client.Id, cancellationToken);
         var deletedProvider = await context.Providers.IgnoreQueryFilters().AsNoTracking().SingleAsync(x => x.Id == provider.Id, cancellationToken);
+        var visibleProduct = await context.Products.AsNoTracking().AnyAsync(x => x.Id == product.Id, cancellationToken);
+        var deletedProduct = await context.Products.IgnoreQueryFilters(["SoftDeleteFilter"]).AsNoTracking()
+            .SingleAsync(x => x.Id == product.Id, cancellationToken);
         var persistedSale = await context.Invoices.AsNoTracking().SingleAsync(x => x.Id == sale.Id, cancellationToken);
         var persistedSaleLine = await context.InvoiceLines.AsNoTracking().SingleAsync(x => x.Id == saleLine.Id, cancellationToken);
         var persistedPurchase = await context.ProdInvoices.AsNoTracking().SingleAsync(x => x.Id == purchase.Id, cancellationToken);
@@ -544,6 +549,9 @@ public sealed class MySqlDatabasePersistenceIntegrationTests
             Assert.That(deletedClient.DeletedOn, Is.Not.Null);
             Assert.That(deletedProvider.IsDeleted, Is.True);
             Assert.That(deletedProvider.DeletedOn, Is.Not.Null);
+            Assert.That(visibleProduct, Is.False);
+            Assert.That(deletedProduct.IsDeleted, Is.True);
+            Assert.That(deletedProduct.DeletedOn, Is.Not.Null);
             Assert.That(persistedSale.ClientId, Is.EqualTo(client.Id));
             Assert.That(persistedSale.ClientName, Is.EqualTo("Customer snapshot"));
             Assert.That(persistedSaleLine.ProductCode, Is.EqualTo("SALE-SKU-SNAPSHOT"));
@@ -552,6 +560,10 @@ public sealed class MySqlDatabasePersistenceIntegrationTests
             Assert.That(persistedPurchase.ProviderName, Is.EqualTo("Supplier snapshot"));
             Assert.That(persistedPurchaseLine.ProductCode, Is.EqualTo("PURCHASE-SKU-SNAPSHOT"));
             Assert.That(persistedPurchaseLine.ProductName, Is.EqualTo("Purchase product snapshot"));
+            Assert.That(persistedSaleLine.ProductId, Is.EqualTo(product.Id));
+            Assert.That(persistedSaleLine.ProductCode, Is.EqualTo("SALE-SKU-SNAPSHOT"));
+            Assert.That(persistedSaleLine.ProductName, Is.EqualTo("Sale product snapshot"));
+            Assert.That(persistedPurchaseLine.ProductId, Is.EqualTo(product.Id));
         });
     }
 
