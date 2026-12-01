@@ -924,7 +924,9 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
         await using var verificationContext = CreateDbContext(tenantId);
         var invoiceCount = await verificationContext.Invoices.CountAsync(entity => entity.TenantId == tenantId);
         var lineCount = await verificationContext.InvoiceLines.CountAsync(entity => entity.TenantId == tenantId);
-        var persistedClient = await verificationContext.Clients.SingleAsync(entity => entity.Id == clientId);
+        var persistedClient = await verificationContext.Clients
+            .IgnoreQueryFilters()
+            .SingleAsync(entity => entity.Id == clientId);
 
         Assert.Multiple(() =>
         {
