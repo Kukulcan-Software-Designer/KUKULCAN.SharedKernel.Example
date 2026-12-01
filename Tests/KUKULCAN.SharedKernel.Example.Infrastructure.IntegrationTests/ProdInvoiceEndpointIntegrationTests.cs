@@ -907,6 +907,148 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
         });
     }
 
+
+    [Test]
+    public async Task PostProdInvoice_I18_025_WithDeletedProviderReference_ReturnsNotFoundAndDoesNotPersistProdInvoiceOrLines()
+    {
+        var tenantId = Guid.NewGuid();
+        var providerId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        const string invoiceNumber = "PUR-I18-025-DELETED-PROVIDER";
+
+        await using (var seedContext = CreateDbContext(tenantId))
+        {
+            seedContext.Providers.Add(new Provider
+            {
+                Id = providerId,
+                TenantId = tenantId,
+                Name = "I18-025 Deleted Provider",
+                City = "Madrid",
+                State = "Madrid",
+                PostalCode = "28001",
+                IsDeleted = true,
+                DeletedOn = DateTimeOffset.UtcNow
+            });
+            seedContext.Products.Add(new Product
+            {
+                Id = productId,
+                TenantId = tenantId,
+                Code = "I18-025-PROVIDER-P01",
+                Name = "I18-025 Provider Product"
+            });
+            await seedContext.SaveChangesAsync();
+        }
+
+        await using var factory = new ProdInvoiceTestApplicationFactory(ConnectionString, ProviderName, tenantId);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+        using var response = await client.PostAsJsonAsync(
+            "/api/example/prod-invoices",
+            new
+            {
+                providerId,
+                invoiceNumber,
+                issuedAt = DateTimeOffset.UtcNow,
+                lines = new[]
+                {
+                    new { lineNumber = 1, productId, quantity = 2m, unitPrice = 10.00m }
+                }
+            });
+
+        await using var verificationContext = CreateDbContext(tenantId);
+        var invoiceCount = await verificationContext.ProdInvoices.CountAsync(entity => entity.TenantId == tenantId);
+        var lineCount = await verificationContext.ProdInvoiceLines.CountAsync(entity => entity.TenantId == tenantId);
+        var persistedProvider = await verificationContext.Providers.SingleAsync(entity => entity.Id == providerId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound),
+                "A deleted Provider reference must be hidden in the same way as a nonexistent reference.");
+            Assert.That(invoiceCount, Is.Zero, "A deleted Provider reference must not persist a ProdInvoice header.");
+            Assert.That(lineCount, Is.Zero, "A deleted Provider reference must not persist ProdInvoiceLines.");
+            Assert.That(persistedProvider.IsDeleted, Is.True, "The Provider deletion state must remain unchanged.");
+        });
+    }
+
+    [Test]
+    public async Task PostProdInvoice_I18_025_WithDeletedProductReference_ReturnsNotFoundAndDoesNotPersistProdInvoiceOrLines()
+    {
+        var tenantId = Guid.NewGuid();
+        var providerId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        const string invoiceNumber = "PUR-I18-025-DELETED-PRODUCT";
+
+        await using (var seedContext = CreateDbContext(tenantId))
+        {
+            seedContext.Providers.Add(new Provider
+            {
+                Id = providerId,
+                TenantId = tenantId,
+                Name = "I18-025 Product Provider",
+                City = "Madrid",
+                State = "Madrid",
+                PostalCode = "28001"
+            });
+            seedContext.Products.Add(new Product
+            {
+                Id = productId,
+                TenantId = tenantId,
+                Code = "I18-025-PROD-INVOICE-P01",
+                Name = "I18-025 Deleted Purchase Product"
+            });
+            await seedContext.SaveChangesAsync();
+
+            Product product = await seedContext.Products.SingleAsync(entity => entity.Id == productId);
+            MarkProductAsDeletedForI18_025(seedContext, product);
+            await seedContext.SaveChangesAsync();
+        }
+
+        await using var factory = new ProdInvoiceTestApplicationFactory(ConnectionString, ProviderName, tenantId);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+        using var response = await client.PostAsJsonAsync(
+            "/api/example/prod-invoices",
+            new
+            {
+                providerId,
+                invoiceNumber,
+                issuedAt = DateTimeOffset.UtcNow,
+                lines = new[]
+                {
+                    new { lineNumber = 1, productId, quantity = 2m, unitPrice = 10.00m }
+                }
+            });
+
+        await using var verificationContext = CreateDbContext(tenantId);
+        var invoiceCount = await verificationContext.ProdInvoices.CountAsync(entity => entity.TenantId == tenantId);
+        var lineCount = await verificationContext.ProdInvoiceLines.CountAsync(entity => entity.TenantId == tenantId);
+        var persistedProduct = await verificationContext.Products.SingleAsync(entity => entity.Id == productId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound),
+                "A deleted Product reference must be hidden in the same way as a nonexistent reference.");
+            Assert.That(invoiceCount, Is.Zero, "A deleted Product reference must not persist a ProdInvoice header.");
+            Assert.That(lineCount, Is.Zero, "A deleted Product reference must not persist ProdInvoiceLines.");
+            Assert.That(IsProductDeletedForI18_025(verificationContext, persistedProduct), Is.True,
+                "The Product deletion state must remain unchanged.");
+        });
+    }
+
+    private static void MarkProductAsDeletedForI18_025(ExampleDbContext context, Product product)
+    {
+        var property = context.Model.FindEntityType(typeof(Product))?.FindProperty("IsDeleted");
+        Assert.That(property, Is.Not.Null,
+            "I18-025 runtime RED: Product must expose a mapped IsDeleted property; this is a contract assertion, not a compilation failure.");
+        context.Entry(product).Property("IsDeleted").CurrentValue = true;
+    }
+
+    private static bool IsProductDeletedForI18_025(ExampleDbContext context, Product product)
+    {
+        var property = context.Model.FindEntityType(typeof(Product))?.FindProperty("IsDeleted");
+        Assert.That(property, Is.Not.Null,
+            "I18-025 requires Product.IsDeleted to be mapped in the EF model.");
+        return (bool)context.Entry(product).Property("IsDeleted").CurrentValue!;
+    }
+
     [TestCase("provider")]
     [TestCase("product")]
     public async Task PostProdInvoice_I18_019_WithNonexistentProviderOrProductReference_ReturnsNotFoundAndDoesNotPersistProdInvoiceOrLines(
