@@ -1022,7 +1022,9 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
         await using var verificationContext = CreateDbContext(tenantId);
         var invoiceCount = await verificationContext.ProdInvoices.CountAsync(entity => entity.TenantId == tenantId);
         var lineCount = await verificationContext.ProdInvoiceLines.CountAsync(entity => entity.TenantId == tenantId);
-        var persistedProduct = await verificationContext.Products.SingleAsync(entity => entity.Id == productId);
+        var persistedProduct = await verificationContext.Products
+            .IgnoreQueryFilters(["SoftDeleteFilter"])
+            .SingleAsync(entity => entity.Id == productId);
 
         Assert.Multiple(() =>
         {

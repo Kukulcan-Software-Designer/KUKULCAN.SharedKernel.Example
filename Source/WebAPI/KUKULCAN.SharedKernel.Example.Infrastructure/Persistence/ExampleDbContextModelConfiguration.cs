@@ -83,6 +83,8 @@ public static class ExampleDbContextModelConfiguration
             entity.Property(product => product.Code).HasMaxLength(64).IsRequired();
             entity.Property(product => product.Name).HasMaxLength(200).IsRequired();
             entity.Property(product => product.Description).HasMaxLength(1000);
+            entity.Property(product => product.IsDeleted).HasDefaultValue(false);
+            entity.Property(product => product.DeletedOn);
             entity.HasIndex(product => new { product.TenantId, product.Code }).IsUnique();
             entity.HasIndex(product => new { product.TenantId, product.Name });
             entity.HasMany(product => product.WarehouseStocks)

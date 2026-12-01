@@ -133,7 +133,8 @@ public static class ProdInvoiceEndpoints
             .AsNoTracking()
             .Where(product =>
                 product.TenantId == tenantContext.TenantId
-                && productIds.Contains(product.Id))
+                && productIds.Contains(product.Id)
+                && !product.IsDeleted)
             .ToDictionaryAsync(product => product.Id, cancellationToken);
 
         if (products.Count != productIds.Length)
