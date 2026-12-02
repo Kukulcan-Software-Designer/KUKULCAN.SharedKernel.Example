@@ -1518,11 +1518,11 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
 
         await using var factory = new ProdInvoiceTestApplicationFactory(ConnectionString, ProviderName, tenantId);
         using var client = CreateAuthenticatedClient(factory, tenantId);
-        var json = "{\\"providerId\\":\\"" + providerId
-            + "\\",\\"invoiceNumber\\":\\"" + invoiceNumber
-            + "\\",\\"issuedAt\\":\\"" + DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)
-            + "\\",\\"lines\\":[{\\"lineNumber\\":1,\\"productId\\":\\"" + productId
-            + "\\",\\"quantity\\":" + quantityJson + ",\\"unitPrice\\":10.00}]}";
+        var json = "{\"providerId\":\"" + providerId
+            + "\",\"invoiceNumber\":\"" + invoiceNumber
+            + "\",\"issuedAt\":\"" + DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)
+            + "\",\"lines\":[{\"lineNumber\":1,\"productId\":\"" + productId
+            + "\",\"quantity\":" + quantityJson + ",\"unitPrice\":10.00}]}";
 
         using var response = await client.PostAsync(
             "/api/example/prod-invoices",

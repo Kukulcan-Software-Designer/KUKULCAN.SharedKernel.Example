@@ -255,9 +255,9 @@ public sealed class WarehouseStockUpdateEndpointIntegrationTests : ExampleDataba
 
         using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/example/warehouse-stocks/{fixture.StockId}")
         {
-            Content = new StringContent("{\\"quantity\\":" + quantityJson + "}", Encoding.UTF8, "application/json")
+            Content = new StringContent("{\"quantity\":" + quantityJson + "}", Encoding.UTF8, "application/json")
         };
-        request.Headers.TryAddWithoutValidation("If-Match", "\\"1\\"");
+        request.Headers.TryAddWithoutValidation("If-Match", "\"1\"");
         using var response = await client.SendAsync(request);
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest),

@@ -1585,11 +1585,11 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
 
         await using var factory = new InvoiceTestApplicationFactory(ConnectionString, ProviderName, tenantId);
         using var client = CreateAuthenticatedClient(factory, tenantId);
-        var json = "{\\"clientId\\":\\"" + clientId
-            + "\\",\\"invoiceNumber\\":\\"" + invoiceNumber
-            + "\\",\\"issuedAt\\":\\"" + DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)
-            + "\\",\\"lines\\":[{\\"lineNumber\\":1,\\"productId\\":\\"" + productId
-            + "\\",\\"quantity\\":" + quantityJson + ",\\"unitPrice\\":10.00}]}";
+        var json = "{\"clientId\":\"" + clientId
+            + "\",\"invoiceNumber\":\"" + invoiceNumber
+            + "\",\"issuedAt\":\"" + DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)
+            + "\",\"lines\":[{\"lineNumber\":1,\"productId\":\"" + productId
+            + "\",\"quantity\":" + quantityJson + ",\"unitPrice\":10.00}]}";
 
         using var response = await client.PostAsync(
             "/api/example/invoices",
