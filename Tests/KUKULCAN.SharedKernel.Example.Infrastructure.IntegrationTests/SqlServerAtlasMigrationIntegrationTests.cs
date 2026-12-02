@@ -18,7 +18,8 @@ namespace KUKULCAN.SharedKernel.Example.Infrastructure.IntegrationTests;
 public sealed class SqlServerAtlasMigrationIntegrationTests
 {
     private const string ProviderEnvironmentVariable = "KUKULCAN__DATABASE__PROVIDER";
-    private const string ConnectionStringEnvironmentVariable = "KUKULCAN__DATABASE__CONNECTIONSTRING";
+    private const string AtlasConnectionStringEnvironmentVariable =
+        "KUKULCAN__DATABASE__SQLSERVER__ATLAS__CONNECTIONSTRING";
     private const string ExpectedDatabaseName = "Atlas";
     private const string ExpectedSchema = "Example";
 
@@ -26,23 +27,24 @@ public sealed class SqlServerAtlasMigrationIntegrationTests
     public async Task SqlServerAtlas_ConnectsAndAppliesMigrationsIdempotentlyToExampleSchema()
     {
         var provider = Environment.GetEnvironmentVariable(ProviderEnvironmentVariable);
-        var connectionString = Environment.GetEnvironmentVariable(ConnectionStringEnvironmentVariable);
-
-        if (string.IsNullOrWhiteSpace(provider) || string.IsNullOrWhiteSpace(connectionString))
-        {
-            Assert.Ignore(
-                $"Set {ProviderEnvironmentVariable}=SqlServer and {ConnectionStringEnvironmentVariable} " +
-                "in the local environment to run this opt-in SQL Server integration test.");
-        }
+        var atlasConnectionString =
+            Environment.GetEnvironmentVariable(AtlasConnectionStringEnvironmentVariable);
 
         if (!string.Equals(provider, "SqlServer", StringComparison.Ordinal))
         {
             Assert.Ignore(
-                $"{ProviderEnvironmentVariable} is '{provider}'. " +
+                $"{ProviderEnvironmentVariable} is '{provider ?? "<unset>"}'. " +
                 "This opt-in integration test runs only when the configured provider is SqlServer.");
         }
 
-        var sqlServerConnectionString = NormalizeSqlServerConnectionString(connectionString!);
+        if (string.IsNullOrWhiteSpace(atlasConnectionString))
+        {
+            Assert.Ignore(
+                $"Set {AtlasConnectionStringEnvironmentVariable} explicitly to run this opt-in SQL Server Atlas test. " +
+                "The canonical KUKULCAN__DATABASE__CONNECTIONSTRING variable is reserved for Testcontainers and does not enable this test.");
+        }
+
+        var sqlServerConnectionString = NormalizeSqlServerConnectionString(atlasConnectionString);
         var connectionStringBuilder = new SqlConnectionStringBuilder(sqlServerConnectionString);
         Assert.That(connectionStringBuilder.InitialCatalog, Is.EqualTo(ExpectedDatabaseName),
             $"The configured SQL Server database must be '{ExpectedDatabaseName}'. " +
