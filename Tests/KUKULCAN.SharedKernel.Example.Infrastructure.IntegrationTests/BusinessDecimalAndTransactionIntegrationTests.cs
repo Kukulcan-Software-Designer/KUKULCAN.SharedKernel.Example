@@ -112,7 +112,7 @@ public sealed class BusinessDecimalAndTransactionIntegrationTests
                 ProductCode = product.Code,
                 ProductName = product.Name,
                 Quantity = 123L,
-                UnitPrice = 9876.54m
+                UnitPrice = 9876.543m
             };
             var providerEntity = new Provider
             {
@@ -139,7 +139,7 @@ public sealed class BusinessDecimalAndTransactionIntegrationTests
                 ProductCode = product.Code,
                 ProductName = product.Name,
                 Quantity = 45L,
-                UnitPrice = 123.45m
+                UnitPrice = 123.456m
             };
 
             context.AddRange(
@@ -167,11 +167,11 @@ public sealed class BusinessDecimalAndTransactionIntegrationTests
                     "Warehouse quantities must survive a database write/read cycle as exact integers.");
                 Assert.That(persistedLine.Quantity, Is.EqualTo(123L),
                     "Sales quantities must persist as exact integers.");
-                Assert.That(persistedLine.UnitPrice, Is.EqualTo(9876.54m),
+                Assert.That(persistedLine.UnitPrice, Is.EqualTo(9876.543m),
                     "Sales unit prices must preserve cents exactly.");
                 Assert.That(persistedPurchaseLine.Quantity, Is.EqualTo(45L),
                     "Purchase quantities must persist as exact integers.");
-                Assert.That(persistedPurchaseLine.UnitPrice, Is.EqualTo(123.45m),
+                Assert.That(persistedPurchaseLine.UnitPrice, Is.EqualTo(123.456m),
                     "Purchase unit prices must preserve cents exactly.");
             });
 
