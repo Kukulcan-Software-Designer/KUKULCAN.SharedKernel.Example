@@ -490,6 +490,63 @@ public sealed class WarehouseStockListingEndpointIntegrationTests : ExampleDatab
             $"{filterName} must reject decimal notation '{filterValue}'.");
     }
 
+
+    [TestCase("12.0")]
+    [TestCase("12.5")]
+    public async Task PostWarehouseStocks_WithDecimalJsonQuantity_ReturnsBadRequestAndDoesNotPersistStock(
+        string quantityJson)
+    {
+        var tenantId = Guid.NewGuid();
+        await SeedWarehouseStocksAsync(tenantId);
+
+        Guid warehouseId;
+        int stockCountBefore;
+        var productId = Guid.NewGuid();
+        await using (var seedContext = CreateDbContext(tenantId))
+        {
+            warehouseId = await seedContext.Warehouses
+                .Where(warehouse => warehouse.TenantId == tenantId)
+                .Select(warehouse => warehouse.Id)
+                .SingleAsync();
+            stockCountBefore = await seedContext.WarehouseStocks
+                .CountAsync(stock => stock.TenantId == tenantId);
+            seedContext.Products.Add(new Product
+            {
+                Id = productId,
+                TenantId = tenantId,
+                Code = $"D16-{Guid.NewGuid():N}"[..20],
+                Name = "D16 stock quantity contract product"
+            });
+            await seedContext.SaveChangesAsync();
+        }
+
+        await using var factory = new WarehouseStockListingTestApplicationFactory(
+            ConnectionString, ProviderName, tenantId);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+        var json = "{\"warehouseId\":\"" + warehouseId
+            + "\",\"productId\":\"" + productId
+            + "\",\"quantity\":" + quantityJson + "}";
+
+        using var response = await client.PostAsync(
+            "/api/example/warehouse-stocks",
+            new StringContent(json, Encoding.UTF8, "application/json"));
+
+        await using var verificationContext = CreateDbContext(tenantId);
+        var stockCountAfter = await verificationContext.WarehouseStocks
+            .CountAsync(stock => stock.TenantId == tenantId);
+        var persistedForProduct = await verificationContext.WarehouseStocks
+            .AnyAsync(stock => stock.TenantId == tenantId && stock.ProductId == productId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(System.Net.HttpStatusCode.BadRequest),
+                $"Stock quantity {quantityJson} must be rejected.");
+            Assert.That(stockCountAfter, Is.EqualTo(stockCountBefore));
+            Assert.That(persistedForProduct, Is.False,
+                "A rejected decimal quantity must not persist a WarehouseStock record.");
+        });
+    }
+
     private async Task SeedWarehouseStocksAsync(Guid tenantId)
     {
         var seedClient = new Client
