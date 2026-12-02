@@ -49,7 +49,7 @@ public sealed class WarehouseStockUpdateEndpointIntegrationTests : ExampleDataba
             Assert.That(payload.GetProperty("quantity").GetInt64(), Is.EqualTo(12L));
         });
 
-        await AssertPersistedStockAsync(fixture.TenantId, fixture.StockId, 12m, 2, fixture.WarehouseId, fixture.ProductId);
+        await AssertPersistedStockAsync(fixture.TenantId, fixture.StockId, 12L, 2, fixture.WarehouseId, fixture.ProductId);
     }
 
     [Test]
@@ -63,7 +63,7 @@ public sealed class WarehouseStockUpdateEndpointIntegrationTests : ExampleDataba
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         AssertStrongEtag(response, "\"2\"");
-        await AssertPersistedStockAsync(fixture.TenantId, fixture.StockId, 0m, 2, fixture.WarehouseId, fixture.ProductId);
+        await AssertPersistedStockAsync(fixture.TenantId, fixture.StockId, 0L, 2, fixture.WarehouseId, fixture.ProductId);
     }
 
     [Test]
@@ -143,7 +143,7 @@ public sealed class WarehouseStockUpdateEndpointIntegrationTests : ExampleDataba
         await AssertPersistedStockAsync(
             fixture.TenantId,
             fixture.StockId,
-            12m,
+            12L,
             2,
             fixture.WarehouseId,
             fixture.ProductId);
@@ -215,7 +215,7 @@ public sealed class WarehouseStockUpdateEndpointIntegrationTests : ExampleDataba
         Assert.That(firstResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         AssertStrongEtag(firstResponse, "\"2\"");
         Assert.That(secondResponse.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
-        await AssertPersistedStockAsync(fixture.TenantId, fixture.StockId, 12m, 2, fixture.WarehouseId, fixture.ProductId);
+        await AssertPersistedStockAsync(fixture.TenantId, fixture.StockId, 12L, 2, fixture.WarehouseId, fixture.ProductId);
     }
 
     [Test]

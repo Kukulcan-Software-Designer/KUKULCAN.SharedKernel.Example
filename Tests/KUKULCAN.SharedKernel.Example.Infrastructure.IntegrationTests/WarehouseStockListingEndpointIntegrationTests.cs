@@ -264,10 +264,10 @@ public sealed class WarehouseStockListingEndpointIntegrationTests : ExampleDatab
                     .SingleAsync();
                 stock.Quantity = productCode switch
                 {
-                    "ÁB-100" => 5m,
-                    "AB-200" => 10m,
-                    "ZZ-AB-300" => 20m,
-                    "XY-400" => 25m,
+                    "ÁB-100" => 5L,
+                    "AB-200" => 10L,
+                    "ZZ-AB-300" => 20L,
+                    "XY-400" => 25L,
                     _ => stock.Quantity
                 };
             }
