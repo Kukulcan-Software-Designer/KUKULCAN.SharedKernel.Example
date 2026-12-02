@@ -13,6 +13,18 @@ public partial class UseIntegerQuantities : Migration
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.AddCheckConstraint(
+            name: "CK_InvoiceLines_UnitPrice_18_3_Range",
+            table: "InvoiceLines",
+            schema: "Example",
+            sql: "UnitPrice >= -999999999999999.999 AND UnitPrice <= 999999999999999.999");
+
+        migrationBuilder.AddCheckConstraint(
+            name: "CK_ProdInvoiceLines_UnitPrice_18_3_Range",
+            table: "ProdInvoiceLines",
+            schema: "Example",
+            sql: "UnitPrice >= -999999999999999.999 AND UnitPrice <= 999999999999999.999");
+
+        migrationBuilder.AddCheckConstraint(
             name: "CK_WarehouseStocks_Quantity_WholeNumber",
             table: "WarehouseStocks",
             schema: "Example",
@@ -88,6 +100,18 @@ public partial class UseIntegerQuantities : Migration
             oldType: "decimal(18,2)",
             oldPrecision: 18,
             oldScale: 2);
+
+        migrationBuilder.DropCheckConstraint(
+            name: "CK_InvoiceLines_UnitPrice_18_3_Range",
+            table: "InvoiceLines",
+            schema: "Example"
+        );
+
+        migrationBuilder.DropCheckConstraint(
+            name: "CK_ProdInvoiceLines_UnitPrice_18_3_Range",
+            table: "ProdInvoiceLines",
+            schema: "Example"
+        );
 
         migrationBuilder.DropCheckConstraint(
             name: "CK_WarehouseStocks_Quantity_WholeNumber",
@@ -110,6 +134,18 @@ public partial class UseIntegerQuantities : Migration
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.AddCheckConstraint(
+            name: "CK_InvoiceLines_UnitPrice_TwoDecimalPlaces",
+            table: "InvoiceLines",
+            schema: "Example",
+            sql: "UnitPrice = ROUND(UnitPrice, 2)");
+
+        migrationBuilder.AddCheckConstraint(
+            name: "CK_ProdInvoiceLines_UnitPrice_TwoDecimalPlaces",
+            table: "ProdInvoiceLines",
+            schema: "Example",
+            sql: "UnitPrice = ROUND(UnitPrice, 2)");
+
         migrationBuilder.AlterColumn<decimal>(
             name: "Quantity",
             table: "WarehouseStocks",
@@ -168,6 +204,18 @@ public partial class UseIntegerQuantities : Migration
             oldType: "decimal(18,3)",
             oldPrecision: 18,
             oldScale: 3);
+        migrationBuilder.DropCheckConstraint(
+            name: "CK_InvoiceLines_UnitPrice_TwoDecimalPlaces",
+            table: "InvoiceLines",
+            schema: "Example"
+        );
+
+        migrationBuilder.DropCheckConstraint(
+            name: "CK_ProdInvoiceLines_UnitPrice_TwoDecimalPlaces",
+            table: "ProdInvoiceLines",
+            schema: "Example"
+        );
+
     }
 
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
