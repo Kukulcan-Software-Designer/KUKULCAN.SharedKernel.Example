@@ -70,13 +70,13 @@ public sealed class BusinessDecimalAndTransactionIntegrationTests
             {
                 Id = clientId,
                 TenantId = tenantId,
-                Name = "Decimal Precision Client"
+                Name = "Integer Quantity Client"
             };
             var product = new Product
             {
                 Id = productId,
                 TenantId = tenantId,
-                Code = "DECIMAL-SKU-001",
+                Code = "INTEGER-SKU-001",
                 Name = "Precision Product"
             };
             var warehouse = new Warehouse
@@ -91,14 +91,14 @@ public sealed class BusinessDecimalAndTransactionIntegrationTests
                 TenantId = tenantId,
                 Warehouse = warehouse,
                 Product = product,
-                Quantity = 1234.567m
+                Quantity = 1234L
             };
             var invoice = new Invoice
             {
                 Id = invoiceId,
                 TenantId = tenantId,
                 Client = client,
-                InvoiceNumber = "DECIMAL-SALE-001",
+                InvoiceNumber = "INTEGER-SALE-001",
                 IssuedAt = new DateTimeOffset(2026, 10, 30, 12, 0, 0, TimeSpan.Zero),
                 ClientName = client.Name
             };
@@ -111,21 +111,21 @@ public sealed class BusinessDecimalAndTransactionIntegrationTests
                 Product = product,
                 ProductCode = product.Code,
                 ProductName = product.Name,
-                Quantity = 123.456m,
+                Quantity = 123L,
                 UnitPrice = 9876.54m
             };
             var providerEntity = new Provider
             {
                 Id = providerId,
                 TenantId = tenantId,
-                Name = "Decimal Precision Provider"
+                Name = "Integer Quantity Provider"
             };
             var purchaseInvoice = new ProdInvoice
             {
                 Id = purchaseInvoiceId,
                 TenantId = tenantId,
                 Provider = providerEntity,
-                InvoiceNumber = "DECIMAL-PURCHASE-001",
+                InvoiceNumber = "INTEGER-PURCHASE-001",
                 IssuedAt = new DateTimeOffset(2026, 10, 30, 12, 30, 0, TimeSpan.Zero),
                 ProviderName = providerEntity.Name
             };
@@ -138,7 +138,7 @@ public sealed class BusinessDecimalAndTransactionIntegrationTests
                 Product = product,
                 ProductCode = product.Code,
                 ProductName = product.Name,
-                Quantity = 45.678m,
+                Quantity = 45L,
                 UnitPrice = 123.45m
             };
 
@@ -163,57 +163,45 @@ public sealed class BusinessDecimalAndTransactionIntegrationTests
 
             Assert.Multiple(() =>
             {
-                Assert.That(persistedStock.Quantity, Is.EqualTo(1234.567m),
-                    "Warehouse quantities must survive a database write/read cycle without losing decimal places.");
-                Assert.That(persistedLine.Quantity, Is.EqualTo(123.456m),
-                    "Sales quantities must preserve their configured scale.");
+                Assert.That(persistedStock.Quantity, Is.EqualTo(1234L),
+                    "Warehouse quantities must survive a database write/read cycle as exact integers.");
+                Assert.That(persistedLine.Quantity, Is.EqualTo(123L),
+                    "Sales quantities must persist as exact integers.");
                 Assert.That(persistedLine.UnitPrice, Is.EqualTo(9876.54m),
                     "Sales unit prices must preserve cents exactly.");
-                Assert.That(persistedPurchaseLine.Quantity, Is.EqualTo(45.678m),
-                    "Purchase quantities must preserve their configured scale.");
+                Assert.That(persistedPurchaseLine.Quantity, Is.EqualTo(45L),
+                    "Purchase quantities must persist as exact integers.");
                 Assert.That(persistedPurchaseLine.UnitPrice, Is.EqualTo(123.45m),
                     "Purchase unit prices must preserve cents exactly.");
             });
 
-            var quantityPrecision = await ReadDecimalPrecisionAsync(
-                reopenedContext, "WarehouseStocks", "Quantity");
-            var lineQuantityPrecision = await ReadDecimalPrecisionAsync(
-                reopenedContext, "InvoiceLines", "Quantity");
-            var unitPricePrecision = await ReadDecimalPrecisionAsync(
+                                    var unitPricePrecision = await ReadDecimalPrecisionAsync(
                 reopenedContext, "InvoiceLines", "UnitPrice");
-            var purchaseQuantityPrecision = await ReadDecimalPrecisionAsync(
-                reopenedContext, "ProdInvoiceLines", "Quantity");
-            var purchaseUnitPricePrecision = await ReadDecimalPrecisionAsync(
+                        var purchaseUnitPricePrecision = await ReadDecimalPrecisionAsync(
                 reopenedContext, "ProdInvoiceLines", "UnitPrice");
 
             Assert.Multiple(() =>
             {
-                Assert.That(quantityPrecision, Is.EqualTo((18, 3)),
-                    "WarehouseStocks.Quantity must be stored as numeric(18,3).");
-                Assert.That(lineQuantityPrecision, Is.EqualTo((18, 3)),
-                    "InvoiceLines.Quantity must be stored as numeric(18,3).");
-                Assert.That(unitPricePrecision, Is.EqualTo((18, 2)),
-                    "InvoiceLines.UnitPrice must be stored as numeric(18,2).");
-                Assert.That(purchaseQuantityPrecision, Is.EqualTo((18, 3)),
-                    "ProdInvoiceLines.Quantity must be stored as numeric(18,3).");
-                Assert.That(purchaseUnitPricePrecision, Is.EqualTo((18, 2)),
-                    "ProdInvoiceLines.UnitPrice must be stored as numeric(18,2).");
+                Assert.That(unitPricePrecision, Is.EqualTo((18, 3)),
+                    "InvoiceLines.UnitPrice must be stored as numeric(18,3).");
+                Assert.That(purchaseUnitPricePrecision, Is.EqualTo((18, 3)),
+                    "ProdInvoiceLines.UnitPrice must be stored as numeric(18,3).");
             });
 
             var executionStrategy = reopenedContext.Database.CreateExecutionStrategy();
             await executionStrategy.ExecuteAsync(async () =>
             {
                 await using var transaction = await reopenedContext.Database.BeginTransactionAsync();
-                persistedStock.Quantity = 999.999m;
+                persistedStock.Quantity = 999L;
                 reopenedContext.WarehouseStocks.Update(persistedStock);
                 reopenedContext.Invoices.Add(new Invoice
                 {
                     Id = rolledBackInvoiceId,
                     TenantId = tenantId,
                     ClientId = clientId,
-                    InvoiceNumber = "DECIMAL-ROLLBACK-SALE",
+                    InvoiceNumber = "INTEGER-ROLLBACK-SALE",
                     IssuedAt = new DateTimeOffset(2026, 10, 30, 13, 0, 0, TimeSpan.Zero),
-                    ClientName = "Decimal Precision Client"
+                    ClientName = "Integer Quantity Client"
                 });
 
                 await reopenedContext.SaveChangesAsync();
@@ -238,7 +226,7 @@ public sealed class BusinessDecimalAndTransactionIntegrationTests
 
             Assert.Multiple(() =>
             {
-                Assert.That(stockAfterRollback.Quantity, Is.EqualTo(1234.567m),
+                Assert.That(stockAfterRollback.Quantity, Is.EqualTo(1234L),
                     "Rolling back a transaction must restore the previously committed quantity.");
                 Assert.That(rolledBackInvoiceExists, Is.False,
                     "A rolled-back insert must not remain in the database.");

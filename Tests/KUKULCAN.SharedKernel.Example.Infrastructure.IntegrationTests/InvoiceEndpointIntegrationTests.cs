@@ -1675,7 +1675,7 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
                     ProductId = products[0].Id,
                     ProductCode = products[0].Code,
                     ProductName = products[0].Name,
-                    Quantity = 2m,
+                    Quantity = 2L,
                     UnitPrice = 15.50m
                 },
                 new InvoiceLine
@@ -1687,7 +1687,7 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
                     ProductId = products[1].Id,
                     ProductCode = products[1].Code,
                     ProductName = products[1].Name,
-                    Quantity = 3m,
+                    Quantity = 3L,
                     UnitPrice = 20m
                 }
             ]);

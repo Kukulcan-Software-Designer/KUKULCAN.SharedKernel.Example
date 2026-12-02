@@ -34,7 +34,7 @@ public sealed class WarehouseStockUpdateEndpointIntegrationTests : ExampleDataba
         await using var factory = CreateFactory(fixture.TenantId);
         using var client = CreateAuthenticatedClient(factory, fixture.TenantId);
 
-        using var response = await SendPutAsync(client, fixture.StockId, 12.345m);
+        using var response = await SendPutAsync(client, fixture.StockId, 12m);
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             "A valid update with the current entity version must succeed.");
@@ -46,10 +46,10 @@ public sealed class WarehouseStockUpdateEndpointIntegrationTests : ExampleDataba
             Assert.That(payload.GetProperty("id").GetGuid(), Is.EqualTo(fixture.StockId));
             Assert.That(payload.GetProperty("warehouseId").GetGuid(), Is.EqualTo(fixture.WarehouseId));
             Assert.That(payload.GetProperty("productId").GetGuid(), Is.EqualTo(fixture.ProductId));
-            Assert.That(payload.GetProperty("quantity").GetDecimal(), Is.EqualTo(12.345m));
+            Assert.That(payload.GetProperty("quantity").GetDecimal(), Is.EqualTo(12m));
         });
 
-        await AssertPersistedStockAsync(fixture.TenantId, fixture.StockId, 12.345m, 2, fixture.WarehouseId, fixture.ProductId);
+        await AssertPersistedStockAsync(fixture.TenantId, fixture.StockId, 12m, 2, fixture.WarehouseId, fixture.ProductId);
     }
 
     [Test]
@@ -102,7 +102,7 @@ public sealed class WarehouseStockUpdateEndpointIntegrationTests : ExampleDataba
         using var client = CreateAuthenticatedClient(factory, fixture.TenantId);
 
         using var response = await SendPutAsync(
-            client, fixture.StockId, 12.345m, includeIfMatch: false);
+            client, fixture.StockId, 12m, includeIfMatch: false);
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.PreconditionRequired));
         await AssertPersistedStockAsync(fixture.TenantId, fixture.StockId, fixture.OriginalQuantity, 1, fixture.WarehouseId, fixture.ProductId);
@@ -116,7 +116,7 @@ public sealed class WarehouseStockUpdateEndpointIntegrationTests : ExampleDataba
         using var client = CreateAuthenticatedClient(factory, fixture.TenantId);
 
         using var response = await SendPutAsync(
-            client, fixture.StockId, 12.345m, ifMatch: "not-an-etag");
+            client, fixture.StockId, 12m, ifMatch: "not-an-etag");
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
         await AssertProblemDetailsAsync(response);
@@ -131,7 +131,7 @@ public sealed class WarehouseStockUpdateEndpointIntegrationTests : ExampleDataba
         using var client = CreateAuthenticatedClient(factory, fixture.TenantId);
 
         using var firstResponse = await SendPutAsync(
-            client, fixture.StockId, 12.345m, ifMatch: "\"1\"");
+            client, fixture.StockId, 12m, ifMatch: "\"1\"");
 
         Assert.That(firstResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         AssertStrongEtag(firstResponse, "\"2\"");
@@ -143,7 +143,7 @@ public sealed class WarehouseStockUpdateEndpointIntegrationTests : ExampleDataba
         await AssertPersistedStockAsync(
             fixture.TenantId,
             fixture.StockId,
-            12.345m,
+            12m,
             2,
             fixture.WarehouseId,
             fixture.ProductId);
@@ -157,7 +157,7 @@ public sealed class WarehouseStockUpdateEndpointIntegrationTests : ExampleDataba
         await using var factory = CreateFactory(fixture.TenantId);
         using var client = CreateAuthenticatedClient(factory, fixture.TenantId);
 
-        using var response = await SendPutAsync(client, unknownStockId, 12.345m);
+        using var response = await SendPutAsync(client, unknownStockId, 12m);
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
         await using var context = CreateDbContext(fixture.TenantId);
@@ -181,7 +181,7 @@ public sealed class WarehouseStockUpdateEndpointIntegrationTests : ExampleDataba
         Guid foreignStockId;
         Guid foreignWarehouseId;
         Guid foreignProductId;
-        decimal foreignOriginalQuantity;
+        long foreignOriginalQuantity;
         await using (var foreignContext = CreateDbContext(foreignTenantId))
         {
             var foreignStock = await foreignContext.WarehouseStocks
@@ -195,7 +195,7 @@ public sealed class WarehouseStockUpdateEndpointIntegrationTests : ExampleDataba
         await using var factory = CreateFactory(authenticatedFixture.TenantId);
         using var client = CreateAuthenticatedClient(factory, authenticatedFixture.TenantId);
 
-        using var response = await SendPutAsync(client, foreignStockId, 12.345m);
+        using var response = await SendPutAsync(client, foreignStockId, 12m);
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
         await AssertPersistedStockAsync(
@@ -209,13 +209,13 @@ public sealed class WarehouseStockUpdateEndpointIntegrationTests : ExampleDataba
         await using var factory = CreateFactory(fixture.TenantId);
         using var client = CreateAuthenticatedClient(factory, fixture.TenantId);
 
-        using var firstResponse = await SendPutAsync(client, fixture.StockId, 12.345m);
+        using var firstResponse = await SendPutAsync(client, fixture.StockId, 12m);
         using var secondResponse = await SendPutAsync(client, fixture.StockId, 20m);
 
         Assert.That(firstResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         AssertStrongEtag(firstResponse, "\"2\"");
         Assert.That(secondResponse.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
-        await AssertPersistedStockAsync(fixture.TenantId, fixture.StockId, 12.345m, 2, fixture.WarehouseId, fixture.ProductId);
+        await AssertPersistedStockAsync(fixture.TenantId, fixture.StockId, 12m, 2, fixture.WarehouseId, fixture.ProductId);
     }
 
     [Test]
@@ -288,7 +288,7 @@ public sealed class WarehouseStockUpdateEndpointIntegrationTests : ExampleDataba
     private async Task AssertPersistedStockAsync(
         Guid tenantId,
         Guid stockId,
-        decimal expectedQuantity,
+        long expectedQuantity,
         int expectedVersion,
         Guid? expectedWarehouseId = null,
         Guid? expectedProductId = null)
@@ -409,7 +409,7 @@ public sealed class WarehouseStockUpdateEndpointIntegrationTests : ExampleDataba
         Guid StockId,
         Guid WarehouseId,
         Guid ProductId,
-        decimal OriginalQuantity);
+        long OriginalQuantity);
 
     private sealed class WarehouseStockUpdateTestApplicationFactory(
         string connectionString, string providerName, Guid tenantId)

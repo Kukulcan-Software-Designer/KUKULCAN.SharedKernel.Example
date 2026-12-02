@@ -1613,7 +1613,7 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
                     ProductId = products[0].Id,
                     ProductCode = products[0].Code,
                     ProductName = products[0].Name,
-                    Quantity = 10m,
+                    Quantity = 10L,
                     UnitPrice = 12.50m
                 },
                 new ProdInvoiceLine
@@ -1625,7 +1625,7 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
                     ProductId = products[1].Id,
                     ProductCode = products[1].Code,
                     ProductName = products[1].Name,
-                    Quantity = 5m,
+                    Quantity = 5L,
                     UnitPrice = 7.25m
                 }
             ]);
