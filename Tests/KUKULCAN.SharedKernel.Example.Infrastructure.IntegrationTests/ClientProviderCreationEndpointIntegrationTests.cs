@@ -351,6 +351,133 @@ public sealed class ClientProviderCreationEndpointIntegrationTests : ExampleData
     }
 
     [Test]
+    public async Task H01_GetDeletedProductById_ReturnsNotFound()
+    {
+        var tenantId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        await using var factory = new ClientProviderCreationTestApplicationFactory(
+            ConnectionString, ProviderName, tenantId);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+
+        await using (var db = CreateDbContext(tenantId))
+        {
+            db.Products.Add(new Product
+            {
+                Id = productId,
+                TenantId = tenantId,
+                Code = "H01-DELETED-DETAIL",
+                Name = "Deleted product",
+                Description = "Must not be exposed by the API",
+                IsDeleted = true,
+                DeletedOn = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        using var response = await client.GetAsync($"/api/example/products/{productId}");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound),
+            "A soft-deleted Product must be hidden by the detail endpoint.");
+    }
+
+    [Test]
+    public async Task H01_GetProducts_ExcludesSoftDeletedProductsFromItemsAndCount()
+    {
+        var tenantId = Guid.NewGuid();
+        var activeProductId = Guid.NewGuid();
+        var deletedProductId = Guid.NewGuid();
+        await using var factory = new ClientProviderCreationTestApplicationFactory(
+            ConnectionString, ProviderName, tenantId);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+
+        await using (var db = CreateDbContext(tenantId))
+        {
+            db.Products.AddRange(
+                new Product
+                {
+                    Id = activeProductId,
+                    TenantId = tenantId,
+                    Code = "H01-ACTIVE",
+                    Name = "Active product"
+                },
+                new Product
+                {
+                    Id = deletedProductId,
+                    TenantId = tenantId,
+                    Code = "H01-DELETED-LIST",
+                    Name = "Deleted product",
+                    IsDeleted = true,
+                    DeletedOn = DateTimeOffset.UtcNow
+                });
+            await db.SaveChangesAsync();
+        }
+
+        using var response = await client.GetAsync("/api/example/products?page=1&pageSize=100");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var payload = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var items = payload.GetProperty("items").EnumerateArray().ToArray();
+        var returnedIds = items.Select(item => item.GetProperty("id").GetGuid()).ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(returnedIds, Does.Contain(activeProductId));
+            Assert.That(returnedIds, Does.Not.Contain(deletedProductId));
+            Assert.That(payload.GetProperty("totalCount").GetInt32(), Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task H01_PutDeletedProduct_ReturnsNotFoundAndPreservesPersistedState()
+    {
+        var tenantId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        const int originalVersion = 4;
+        await using var factory = new ClientProviderCreationTestApplicationFactory(
+            ConnectionString, ProviderName, tenantId);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+
+        await using (var db = CreateDbContext(tenantId))
+        {
+            db.Products.Add(new Product
+            {
+                Id = productId,
+                TenantId = tenantId,
+                Version = originalVersion,
+                Code = "H01-DELETED-UPDATE",
+                Name = "Deleted product",
+                Description = "Original description",
+                IsDeleted = true,
+                DeletedOn = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        using var response = await client.PutAsJsonAsync($"/api/example/products/{productId}", new
+        {
+            code = "MUTATED-CODE",
+            name = "Mutated product",
+            description = "Must not be persisted"
+        });
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound),
+            "A soft-deleted Product must not be updateable.");
+
+        await using var verification = CreateDbContext(tenantId);
+        var persisted = await verification.Products.SingleAsync(product => product.Id == productId);
+        Assert.Multiple(() =>
+        {
+            Assert.That(persisted.TenantId, Is.EqualTo(tenantId));
+            Assert.That(persisted.Version, Is.EqualTo(originalVersion));
+            Assert.That(persisted.Code, Is.EqualTo("H01-DELETED-UPDATE"));
+            Assert.That(persisted.Name, Is.EqualTo("Deleted product"));
+            Assert.That(persisted.Description, Is.EqualTo("Original description"));
+            Assert.That(persisted.IsDeleted, Is.True);
+            Assert.That(persisted.DeletedOn, Is.Not.Null);
+        });
+    }
+
+    [Test]
     public async Task I18_008_PutWarehouse_WithValidPayload_UpdatesEditableFields()
     {
         var tenantId = Guid.NewGuid();
