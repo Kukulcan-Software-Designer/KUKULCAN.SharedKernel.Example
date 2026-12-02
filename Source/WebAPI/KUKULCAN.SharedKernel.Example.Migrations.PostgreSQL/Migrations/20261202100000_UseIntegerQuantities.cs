@@ -12,210 +12,58 @@ public partial class UseIntegerQuantities : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.AddCheckConstraint(
-            name: "CK_InvoiceLines_UnitPrice_18_3_Range",
-            table: "InvoiceLines",
-            schema: "Example",
-            sql: "\"UnitPrice\" >= -999999999999999.999 AND \"UnitPrice\" <= 999999999999999.999");
+        migrationBuilder.Sql("""
+            DO $$
+            BEGIN
+                IF EXISTS (SELECT 1 FROM "Example"."WarehouseStocks" WHERE "Quantity" <> FLOOR("Quantity"))
+                   OR EXISTS (SELECT 1 FROM "Example"."InvoiceLines" WHERE "Quantity" <> FLOOR("Quantity"))
+                   OR EXISTS (SELECT 1 FROM "Example"."ProdInvoiceLines" WHERE "Quantity" <> FLOOR("Quantity")) THEN
+                    RAISE EXCEPTION 'D-16 migration aborted: existing quantity values contain fractions.';
+                END IF;
 
-        migrationBuilder.AddCheckConstraint(
-            name: "CK_ProdInvoiceLines_UnitPrice_18_3_Range",
-            table: "ProdInvoiceLines",
-            schema: "Example",
-            sql: "\"UnitPrice\" >= -999999999999999.999 AND \"UnitPrice\" <= 999999999999999.999");
+                IF EXISTS (SELECT 1 FROM "Example"."InvoiceLines" WHERE "UnitPrice" < -999999999999999.999 OR "UnitPrice" > 999999999999999.999)
+                   OR EXISTS (SELECT 1 FROM "Example"."ProdInvoiceLines" WHERE "UnitPrice" < -999999999999999.999 OR "UnitPrice" > 999999999999999.999) THEN
+                    RAISE EXCEPTION 'D-16 migration aborted: existing UnitPrice values exceed numeric(18,3).';
+                END IF;
+            END $$;
 
-        migrationBuilder.AddCheckConstraint(
-            name: "CK_WarehouseStocks_Quantity_WholeNumber",
-            table: "WarehouseStocks",
-            schema: "Example",
-            sql: "\"Quantity\" = FLOOR(\"Quantity\")");
+            ALTER TABLE "Example"."WarehouseStocks"
+                ALTER COLUMN "Quantity" TYPE bigint USING "Quantity"::bigint;
+            ALTER TABLE "Example"."InvoiceLines"
+                ALTER COLUMN "Quantity" TYPE bigint USING "Quantity"::bigint;
+            ALTER TABLE "Example"."ProdInvoiceLines"
+                ALTER COLUMN "Quantity" TYPE bigint USING "Quantity"::bigint;
 
-        migrationBuilder.AddCheckConstraint(
-            name: "CK_InvoiceLines_Quantity_WholeNumber",
-            table: "InvoiceLines",
-            schema: "Example",
-            sql: "\"Quantity\" = FLOOR(\"Quantity\")");
-
-        migrationBuilder.AddCheckConstraint(
-            name: "CK_ProdInvoiceLines_Quantity_WholeNumber",
-            table: "ProdInvoiceLines",
-            schema: "Example",
-            sql: "\"Quantity\" = FLOOR(\"Quantity\")");
-
-        migrationBuilder.AlterColumn<long>(
-            name: "Quantity",
-            table: "WarehouseStocks",
-            schema: "Example",
-            type: "bigint",
-            nullable: false,
-            oldClrType: typeof(decimal),
-            oldType: "numeric(18,3)",
-            oldPrecision: 18,
-            oldScale: 3);
-
-        migrationBuilder.AlterColumn<long>(
-            name: "Quantity",
-            table: "InvoiceLines",
-            schema: "Example",
-            type: "bigint",
-            nullable: false,
-            oldClrType: typeof(decimal),
-            oldType: "numeric(18,3)",
-            oldPrecision: 18,
-            oldScale: 3);
-
-        migrationBuilder.AlterColumn<long>(
-            name: "Quantity",
-            table: "ProdInvoiceLines",
-            schema: "Example",
-            type: "bigint",
-            nullable: false,
-            oldClrType: typeof(decimal),
-            oldType: "numeric(18,3)",
-            oldPrecision: 18,
-            oldScale: 3);
-
-        migrationBuilder.AlterColumn<decimal>(
-            name: "UnitPrice",
-            table: "InvoiceLines",
-            schema: "Example",
-            type: "numeric(18,3)",
-            precision: 18,
-            scale: 3,
-            nullable: false,
-            oldClrType: typeof(decimal),
-            oldType: "numeric(18,2)",
-            oldPrecision: 18,
-            oldScale: 2);
-
-        migrationBuilder.AlterColumn<decimal>(
-            name: "UnitPrice",
-            table: "ProdInvoiceLines",
-            schema: "Example",
-            type: "numeric(18,3)",
-            precision: 18,
-            scale: 3,
-            nullable: false,
-            oldClrType: typeof(decimal),
-            oldType: "numeric(18,2)",
-            oldPrecision: 18,
-            oldScale: 2);
-
-        migrationBuilder.DropCheckConstraint(
-            name: "CK_InvoiceLines_UnitPrice_18_3_Range",
-            table: "InvoiceLines",
-            schema: "Example"
-        );
-
-        migrationBuilder.DropCheckConstraint(
-            name: "CK_ProdInvoiceLines_UnitPrice_18_3_Range",
-            table: "ProdInvoiceLines",
-            schema: "Example"
-        );
-
-        migrationBuilder.DropCheckConstraint(
-            name: "CK_WarehouseStocks_Quantity_WholeNumber",
-            table: "WarehouseStocks",
-            schema: "Example"
-);
-
-        migrationBuilder.DropCheckConstraint(
-            name: "CK_InvoiceLines_Quantity_WholeNumber",
-            table: "InvoiceLines",
-            schema: "Example"
-);
-
-        migrationBuilder.DropCheckConstraint(
-            name: "CK_ProdInvoiceLines_Quantity_WholeNumber",
-            table: "ProdInvoiceLines",
-            schema: "Example"
-);
+            ALTER TABLE "Example"."InvoiceLines"
+                ALTER COLUMN "UnitPrice" TYPE numeric(18,3) USING "UnitPrice"::numeric(18,3);
+            ALTER TABLE "Example"."ProdInvoiceLines"
+                ALTER COLUMN "UnitPrice" TYPE numeric(18,3) USING "UnitPrice"::numeric(18,3);
+            """);
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.AddCheckConstraint(
-            name: "CK_InvoiceLines_UnitPrice_TwoDecimalPlaces",
-            table: "InvoiceLines",
-            schema: "Example",
-            sql: "\"UnitPrice\" = ROUND(\"UnitPrice\", 2)");
+        migrationBuilder.Sql("""
+            DO $$
+            BEGIN
+                IF EXISTS (SELECT 1 FROM "Example"."InvoiceLines" WHERE "UnitPrice" <> ROUND("UnitPrice", 2))
+                   OR EXISTS (SELECT 1 FROM "Example"."ProdInvoiceLines" WHERE "UnitPrice" <> ROUND("UnitPrice", 2)) THEN
+                    RAISE EXCEPTION 'D-16 rollback aborted: UnitPrice values contain more than two decimal places.';
+                END IF;
+            END $$;
 
-        migrationBuilder.AddCheckConstraint(
-            name: "CK_ProdInvoiceLines_UnitPrice_TwoDecimalPlaces",
-            table: "ProdInvoiceLines",
-            schema: "Example",
-            sql: "\"UnitPrice\" = ROUND(\"UnitPrice\", 2)");
+            ALTER TABLE "Example"."WarehouseStocks"
+                ALTER COLUMN "Quantity" TYPE numeric(18,3) USING "Quantity"::numeric(18,3);
+            ALTER TABLE "Example"."InvoiceLines"
+                ALTER COLUMN "Quantity" TYPE numeric(18,3) USING "Quantity"::numeric(18,3);
+            ALTER TABLE "Example"."ProdInvoiceLines"
+                ALTER COLUMN "Quantity" TYPE numeric(18,3) USING "Quantity"::numeric(18,3);
 
-        migrationBuilder.AlterColumn<decimal>(
-            name: "Quantity",
-            table: "WarehouseStocks",
-            schema: "Example",
-            type: "numeric(18,3)",
-            precision: 18,
-            scale: 3,
-            nullable: false,
-            oldClrType: typeof(long),
-            oldType: "bigint");
-
-        migrationBuilder.AlterColumn<decimal>(
-            name: "Quantity",
-            table: "InvoiceLines",
-            schema: "Example",
-            type: "numeric(18,3)",
-            precision: 18,
-            scale: 3,
-            nullable: false,
-            oldClrType: typeof(long),
-            oldType: "bigint");
-
-        migrationBuilder.AlterColumn<decimal>(
-            name: "Quantity",
-            table: "ProdInvoiceLines",
-            schema: "Example",
-            type: "numeric(18,3)",
-            precision: 18,
-            scale: 3,
-            nullable: false,
-            oldClrType: typeof(long),
-            oldType: "bigint");
-
-        migrationBuilder.AlterColumn<decimal>(
-            name: "UnitPrice",
-            table: "InvoiceLines",
-            schema: "Example",
-            type: "numeric(18,2)",
-            precision: 18,
-            scale: 2,
-            nullable: false,
-            oldClrType: typeof(decimal),
-            oldType: "numeric(18,3)",
-            oldPrecision: 18,
-            oldScale: 3);
-
-        migrationBuilder.AlterColumn<decimal>(
-            name: "UnitPrice",
-            table: "ProdInvoiceLines",
-            schema: "Example",
-            type: "numeric(18,2)",
-            precision: 18,
-            scale: 2,
-            nullable: false,
-            oldClrType: typeof(decimal),
-            oldType: "numeric(18,3)",
-            oldPrecision: 18,
-            oldScale: 3);
-        migrationBuilder.DropCheckConstraint(
-            name: "CK_InvoiceLines_UnitPrice_TwoDecimalPlaces",
-            table: "InvoiceLines",
-            schema: "Example"
-        );
-
-        migrationBuilder.DropCheckConstraint(
-            name: "CK_ProdInvoiceLines_UnitPrice_TwoDecimalPlaces",
-            table: "ProdInvoiceLines",
-            schema: "Example"
-        );
-
+            ALTER TABLE "Example"."InvoiceLines"
+                ALTER COLUMN "UnitPrice" TYPE numeric(18,2) USING "UnitPrice"::numeric(18,2);
+            ALTER TABLE "Example"."ProdInvoiceLines"
+                ALTER COLUMN "UnitPrice" TYPE numeric(18,2) USING "UnitPrice"::numeric(18,2);
+            """);
     }
 
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
