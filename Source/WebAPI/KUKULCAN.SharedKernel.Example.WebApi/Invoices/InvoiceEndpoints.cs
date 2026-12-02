@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using KUKULCAN.SharedKernel.Abstractions;
 using KUKULCAN.SharedKernel.Database.Abstractions;
 using KUKULCAN.SharedKernel.Example.Domain.Entities;
 using KUKULCAN.SharedKernel.Example.Infrastructure.Persistence;
@@ -68,6 +69,7 @@ public static class InvoiceEndpoints
         InvoiceCreateRequest request,
         [Microsoft.AspNetCore.Mvc.FromServices] ExampleDbContext context,
         ITenantContext tenantContext,
+        IClock clock,
         CancellationToken cancellationToken)
     {
         if (request.Lines is null || request.Lines.Count == 0)
@@ -100,6 +102,15 @@ public static class InvoiceEndpoints
             return HttpResults.ValidationProblem(new Dictionary<string, string[]>
             {
                 [nameof(InvoiceLineCreateRequest.LineNumber)] = ["LineNumber must be greater than zero."]
+            });
+        }
+
+        if (DateOnly.FromDateTime(request.IssuedAt.UtcDateTime)
+            != DateOnly.FromDateTime(clock.UtcNow.UtcDateTime))
+        {
+            return HttpResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(InvoiceCreateRequest.IssuedAt)] = ["IssuedAt must belong to the current UTC calendar day."]
             });
         }
 
@@ -146,7 +157,7 @@ public static class InvoiceEndpoints
             TenantId = tenantContext.TenantId,
             ClientId = client.Id,
             InvoiceNumber = request.InvoiceNumber,
-            IssuedAt = request.IssuedAt,
+            IssuedAt = request.IssuedAt.ToUniversalTime(),
             ClientName = client.Name
         };
 
