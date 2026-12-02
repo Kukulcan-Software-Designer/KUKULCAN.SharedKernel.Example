@@ -302,31 +302,76 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
     public async Task GetInvoiceById_ReturnsHeaderAndHistoricalLineSnapshotsEvenWhenClientIsDeleted()
     {
         var tenantId = Guid.NewGuid();
+        var clientId = Guid.NewGuid();
+        var firstProductId = Guid.NewGuid();
+        var secondProductId = Guid.NewGuid();
+        const string originalClientName = "Álvaro Núñez";
+        const string invoiceNumber = "SALE-HISTORY-001";
         var issuedAt = new DateTimeOffset(2026, 7, 5, 10, 30, 0, TimeSpan.Zero);
-        var seeded = await SeedInvoicesAsync(
-            tenantId,
-            new InvoiceSeed(null, "SALE-HISTORY-001", "Álvaro Núñez", issuedAt));
-        var invoice = seeded.Invoices.Single();
 
-        await using (var context = CreateDbContext(tenantId))
+        await using (var seedContext = CreateDbContext(tenantId))
         {
-            var clientEntity = await context.Clients.SingleAsync(entity =>
-                entity.Id == seeded.ClientIds["Álvaro Núñez"]);
-            clientEntity.Name = "Renamed live client";
-            clientEntity.IsDeleted = true;
-            clientEntity.DeletedOn = DateTimeOffset.UtcNow;
-
-            var firstProduct = await context.Products.SingleAsync(entity =>
-                entity.Id == seeded.ProductIds[0]);
-            firstProduct.Code = "LIVE-CHANGED-01";
-            firstProduct.Name = "Changed live product";
-
-            await context.SaveChangesAsync();
+            seedContext.Clients.Add(new Client
+            {
+                Id = clientId,
+                TenantId = tenantId,
+                Name = originalClientName
+            });
+            seedContext.Products.AddRange(
+                new Product
+                {
+                    Id = firstProductId,
+                    TenantId = tenantId,
+                    Code = "HIST-001",
+                    Name = "Historical product one",
+                    Description = "Invoice endpoint history test product one"
+                },
+                new Product
+                {
+                    Id = secondProductId,
+                    TenantId = tenantId,
+                    Code = "HIST-002",
+                    Name = "Historical product two",
+                    Description = "Invoice endpoint history test product two"
+                });
+            await seedContext.SaveChangesAsync();
         }
 
         await using var factory = new InvoiceTestApplicationFactory(ConnectionString, ProviderName, tenantId);
         using var client = CreateAuthenticatedClient(factory, tenantId);
-        using var response = await client.GetAsync($"/api/example/invoices/{invoice.Id}");
+        using var createResponse = await client.PostAsJsonAsync(
+            "/api/example/invoices",
+            new
+            {
+                clientId,
+                invoiceNumber,
+                issuedAt,
+                lines = new[]
+                {
+                    new { lineNumber = 1, productId = firstProductId, quantity = 2m, unitPrice = 15.50m },
+                    new { lineNumber = 2, productId = secondProductId, quantity = 3m, unitPrice = 8.25m }
+                }
+            });
+
+        Assert.That(createResponse.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var createdPayload = await createResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var invoiceId = createdPayload.GetProperty("id").GetGuid();
+
+        await using (var updateContext = CreateDbContext(tenantId))
+        {
+            var clientEntity = await updateContext.Clients.SingleAsync(entity => entity.Id == clientId);
+            clientEntity.Name = "Renamed live client";
+            clientEntity.IsDeleted = true;
+            clientEntity.DeletedOn = DateTimeOffset.UtcNow;
+
+            var firstProduct = await updateContext.Products.SingleAsync(entity => entity.Id == firstProductId);
+            firstProduct.Code = "LIVE-CHANGED-01";
+            firstProduct.Name = "Changed live product";
+
+            await updateContext.SaveChangesAsync();
+        }
+
+        using var response = await client.GetAsync($"/api/example/invoices/{invoiceId}");
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         var payload = await response.Content.ReadFromJsonAsync<JsonElement>();
@@ -334,23 +379,25 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
 
         Assert.Multiple(() =>
         {
-            Assert.That(payload.GetProperty("id").GetGuid(), Is.EqualTo(invoice.Id));
-            Assert.That(payload.GetProperty("invoiceNumber").GetString(), Is.EqualTo("SALE-HISTORY-001"));
+            Assert.That(payload.GetProperty("id").GetGuid(), Is.EqualTo(invoiceId));
+            Assert.That(payload.GetProperty("invoiceNumber").GetString(), Is.EqualTo(invoiceNumber));
             Assert.That(DateTimeOffset.Parse(payload.GetProperty("issuedAt").GetString()!).ToUniversalTime(),
                 Is.EqualTo(issuedAt));
-            Assert.That(payload.GetProperty("clientId").GetGuid(),
-                Is.EqualTo(seeded.ClientIds["Álvaro Núñez"]));
-            Assert.That(payload.GetProperty("clientName").GetString(), Is.EqualTo("Álvaro Núñez"));
+            Assert.That(payload.GetProperty("clientId").GetGuid(), Is.EqualTo(clientId));
+            Assert.That(payload.GetProperty("clientName").GetString(), Is.EqualTo(originalClientName));
             Assert.That(lines, Has.Length.EqualTo(2));
             Assert.That(lines[0].GetProperty("lineNumber").GetInt32(), Is.EqualTo(1));
-            Assert.That(lines[0].GetProperty("productId").GetGuid(), Is.EqualTo(seeded.ProductIds[0]));
+            Assert.That(lines[0].GetProperty("productId").GetGuid(), Is.EqualTo(firstProductId));
             Assert.That(lines[0].GetProperty("productCode").GetString(), Is.EqualTo("HIST-001"));
             Assert.That(lines[0].GetProperty("productName").GetString(), Is.EqualTo("Historical product one"));
             Assert.That(lines[0].GetProperty("quantity").GetDecimal(), Is.EqualTo(2m));
             Assert.That(lines[0].GetProperty("unitPrice").GetDecimal(), Is.EqualTo(15.50m));
             Assert.That(lines[1].GetProperty("lineNumber").GetInt32(), Is.EqualTo(2));
+            Assert.That(lines[1].GetProperty("productId").GetGuid(), Is.EqualTo(secondProductId));
             Assert.That(lines[1].GetProperty("productCode").GetString(), Is.EqualTo("HIST-002"));
             Assert.That(lines[1].GetProperty("productName").GetString(), Is.EqualTo("Historical product two"));
+            Assert.That(lines[1].GetProperty("quantity").GetDecimal(), Is.EqualTo(3m));
+            Assert.That(lines[1].GetProperty("unitPrice").GetDecimal(), Is.EqualTo(8.25m));
             Assert.That(payload.TryGetProperty("tenantId", out _), Is.False);
             Assert.That(lines.All(line => !line.TryGetProperty("tenantId", out _)), Is.True);
         });
