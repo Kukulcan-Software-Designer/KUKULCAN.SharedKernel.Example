@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using KUKULCAN.SharedKernel.Abstractions;
 using KUKULCAN.SharedKernel.Database.Abstractions;
 using KUKULCAN.SharedKernel.Example.Domain.Entities;
 using KUKULCAN.SharedKernel.Example.Infrastructure.Persistence;
@@ -68,6 +69,7 @@ public static class ProdInvoiceEndpoints
         ProdInvoiceCreateRequest request,
         [Microsoft.AspNetCore.Mvc.FromServices] ExampleDbContext context,
         ITenantContext tenantContext,
+        IClock clock,
         CancellationToken cancellationToken)
     {
         IReadOnlyList<ProdInvoiceLineCreateRequest> requestedLines = request.Lines ?? [];
@@ -103,6 +105,15 @@ public static class ProdInvoiceEndpoints
         if (lineValidationErrors.Count > 0)
         {
             return HttpResults.ValidationProblem(lineValidationErrors);
+        }
+
+        if (DateOnly.FromDateTime(request.IssuedAt.UtcDateTime)
+            != DateOnly.FromDateTime(clock.UtcNow.UtcDateTime))
+        {
+            return HttpResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(ProdInvoiceCreateRequest.IssuedAt)] = ["IssuedAt must belong to the current UTC calendar day."]
+            });
         }
 
         if (tenantContext.TenantId == Guid.Empty)
@@ -148,7 +159,7 @@ public static class ProdInvoiceEndpoints
             TenantId = tenantContext.TenantId,
             ProviderId = provider.Id,
             InvoiceNumber = request.InvoiceNumber,
-            IssuedAt = request.IssuedAt,
+            IssuedAt = request.IssuedAt.ToUniversalTime(),
             ProviderName = provider.Name
         };
 
