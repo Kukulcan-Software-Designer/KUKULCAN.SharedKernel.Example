@@ -1,12 +1,12 @@
 # Issue #18 — HTTP Test Matrix Addendum
 
-**Version:** 1.3 — approved clarification for deleted/inactive master references.
-**Base document:** `Diseno_Funcional_WebAPI_Example.docx`, consolidated functional design v1.3, including the approved decisions D-01–D-14, the approved Issue #18 scope, and the HTTP 404 rule for deleted/inactive references.
+**Version:** 1.4 — approved current-UTC-date rule for Invoice/ProdInvoice creation (I18-035), retaining the deleted/inactive-reference clarification.
+**Base document:** `Diseno_Funcional_WebAPI_Example.docx`, consolidated functional design v1.4, including approved decisions D-01–D-15, the Issue #18 scope, the HTTP 404 rule for deleted/inactive references, and the current-UTC-date rule for document creation.
 **Branch:** `FEATURES/M4-Issue-18-WebAPI-Business`
 **Traceability workbook:** `Issue_18_T16-T17_I18-001-I18-037_Traceability.xlsx`
 **Purpose:** Define the HTTP acceptance cases owned by Issue #18 and make their expected observable behavior explicit before implementation.
 
-This addendum complements the consolidated functional design and the Issue #18 traceability workbook. It does not reopen or replace the approved functional decisions. T16 and T17 retain their existing identifiers and are included because they are the first implemented acceptance slice for Issue #18. I18-001–I18-037 are the remaining approved cases.
+This addendum complements the consolidated functional design and the Issue #18 traceability workbook. It does not reopen or replace the approved functional decisions. Version 1.4 records D-15, which resolves the previously underspecified I18-035 creation-date rule. T16 and T17 retain their existing identifiers and are included because they are the first implemented acceptance slice for Issue #18. I18-001–I18-037 are the remaining approved cases.
 
 All applicable cases must be exercised through the Web API using `WebApplicationFactory` and a real provider-backed database. Provider parity is required for PostgreSQL, Microsoft SQL Server, and MySQL: the externally observable contract and persisted business result must be equivalent.
 
@@ -70,9 +70,9 @@ The following maximum lengths are the acceptance limits for the editable fields.
 | I18-032 | Repeated product lines | Create a document containing the same Product on more than one line | Behavior follows the approved repeated-product rule; the test must not impose an additional uniqueness restriction |
 | I18-033 | Product reference | Create a document line referencing a Product belonging to the same tenant | The line is persisted with the correct Product relationship and document association |
 | I18-034 | Foreign Product reference | Create a document line referencing a Product belonging to another tenant | The request is rejected; no document or partial line set is persisted |
-| I18-035 | Issue date validation | POST a document with an issue date that violates the approved creation-date rules | The request is rejected according to the approved date rule; no document or lines are persisted |
+| I18-035 | Issue date validation | POST an Invoice or ProdInvoice with `IssuedAt` whose calendar date, after normalizing the supplied ISO 8601 instant (explicit offset/time zone required) to UTC, is earlier than or later than the current UTC calendar date; also POST each document type with today's UTC date | A past or future UTC calendar date returns HTTP 400 Bad Request; neither the document header nor any lines are persisted. A `IssuedAt` on the current UTC calendar date is accepted when all other validations pass. The rule is identical for Invoice and ProdInvoice and all three providers |
 | I18-036 | Header and line snapshots | Create a document with valid header and line data | The approved header and line snapshot fields are persisted with the values present at creation time |
-| I18-037 | Complete transaction rollback | Cause a failure after document creation has begun but before all lines complete | The transaction leaves no document header and no lines persisted |
+| I18-037 | Complete transaction rollback | Cause a failure after document creation has begun but before all lines complete | The transaction leaves no document header and no lines persisted |\n\n### I18-035 — approved current issue-date rule\n\nFor both `POST /api/example/invoices` and `POST /api/example/prod-invoices`, the `issuedAt` value must be an ISO 8601 instant with an explicit UTC offset or time zone. Normalize that instant to UTC before comparing its calendar date with the current UTC calendar date at validation time. Only the current UTC calendar date is accepted: earlier dates and later dates are rejected with HTTP 400 Bad Request. The server's local time zone must never affect the result. The rule is the same for Invoice and ProdInvoice and must behave identically on PostgreSQL, Microsoft SQL Server, and MySQL. A rejected request must leave no document header and no lines persisted.\n\nThe I18-035 test set must include, for both document types, a valid `issuedAt` on the current UTC date, a past UTC date, and a future UTC date. At least one request must use a non-zero offset that crosses a UTC calendar-day boundary, proving that validation compares the normalized UTC date rather than the unnormalized date text. The valid-current-date case must persist the aggregate only when all other validations pass.\n
 
 ### I18-025 — deleted/inactive master references (version 1.3 clarification)
 
