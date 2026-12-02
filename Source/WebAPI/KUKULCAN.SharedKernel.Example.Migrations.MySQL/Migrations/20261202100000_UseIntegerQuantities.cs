@@ -45,6 +45,19 @@ public partial class UseIntegerQuantities : Migration
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.Sql("DROP TEMPORARY TABLE IF EXISTS `__D16_QuantityDownValidation`;");
+        migrationBuilder.Sql("""
+            CREATE TEMPORARY TABLE `__D16_QuantityDownValidation` (
+                `Value` DECIMAL(18,3) NOT NULL,
+                CONSTRAINT `CK_D16_QuantityDownValidation` CHECK (
+                    `Value` >= -999999999999999.999 AND `Value` <= 999999999999999.999)
+            );
+            """);
+        migrationBuilder.Sql("INSERT INTO `__D16_QuantityDownValidation` SELECT `Quantity` FROM `WarehouseStocks`;");
+        migrationBuilder.Sql("INSERT INTO `__D16_QuantityDownValidation` SELECT `Quantity` FROM `InvoiceLines`;");
+        migrationBuilder.Sql("INSERT INTO `__D16_QuantityDownValidation` SELECT `Quantity` FROM `ProdInvoiceLines`;");
+        migrationBuilder.Sql("DROP TEMPORARY TABLE `__D16_QuantityDownValidation`;");
+
         migrationBuilder.Sql("DROP TEMPORARY TABLE IF EXISTS `__D16_UnitPriceDownValidation`;");
         migrationBuilder.Sql("""
             CREATE TEMPORARY TABLE `__D16_UnitPriceDownValidation` (

@@ -46,6 +46,12 @@ public partial class UseIntegerQuantities : Migration
         migrationBuilder.Sql("""
             DO $$
             BEGIN
+                IF EXISTS (SELECT 1 FROM "Example"."WarehouseStocks" WHERE "Quantity" < -999999999999999 OR "Quantity" > 999999999999999)
+                   OR EXISTS (SELECT 1 FROM "Example"."InvoiceLines" WHERE "Quantity" < -999999999999999 OR "Quantity" > 999999999999999)
+                   OR EXISTS (SELECT 1 FROM "Example"."ProdInvoiceLines" WHERE "Quantity" < -999999999999999 OR "Quantity" > 999999999999999) THEN
+                    RAISE EXCEPTION 'D-16 rollback aborted: quantity values exceed numeric(18,3).';
+                END IF;
+
                 IF EXISTS (SELECT 1 FROM "Example"."InvoiceLines" WHERE "UnitPrice" <> ROUND("UnitPrice", 2))
                    OR EXISTS (SELECT 1 FROM "Example"."ProdInvoiceLines" WHERE "UnitPrice" <> ROUND("UnitPrice", 2)) THEN
                     RAISE EXCEPTION 'D-16 rollback aborted: UnitPrice values contain more than two decimal places.';
