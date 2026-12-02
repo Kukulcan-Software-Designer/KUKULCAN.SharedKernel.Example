@@ -464,7 +464,11 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
             await seedContext.SaveChangesAsync();
         }
 
-        await using var factory = new ProdInvoiceTestApplicationFactory(ConnectionString, ProviderName, tenantId);
+        await using var factory = new ProdInvoiceTestApplicationFactory(
+            ConnectionString,
+            ProviderName,
+            tenantId,
+            issuedAt);
         using var client = CreateAuthenticatedClient(factory, tenantId);
         using var createResponse = await client.PostAsJsonAsync(
             "/api/example/prod-invoices",
