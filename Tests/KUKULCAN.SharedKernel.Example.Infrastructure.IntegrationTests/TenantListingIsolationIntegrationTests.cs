@@ -221,7 +221,7 @@ public sealed class TenantListingIsolationIntegrationTests : ExampleDatabaseTest
             {
                 warehouseId = seeded.Own.WarehouseId,
                 productId,
-                quantity = 2.5m
+                quantity = 2L
             });
         }
         else
@@ -384,7 +384,7 @@ public sealed class TenantListingIsolationIntegrationTests : ExampleDatabaseTest
             {
                 warehouseId,
                 productId,
-                quantity = 3.5m
+                quantity = 3L
             });
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound),

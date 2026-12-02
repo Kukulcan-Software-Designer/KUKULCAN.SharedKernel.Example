@@ -254,7 +254,7 @@ public sealed class MySqlDatabasePersistenceIntegrationTests
         var warehouse = new Warehouse { Id = Guid.NewGuid(), TenantId = tenantId, Name = "Main warehouse" };
         var stock = new WarehouseStock
         {
-            Id = Guid.NewGuid(), TenantId = tenantId, Warehouse = warehouse, Product = product, Quantity = 12.345m
+            Id = Guid.NewGuid(), TenantId = tenantId, Warehouse = warehouse, Product = product, Quantity = 12L
         };
         var invoice = new Invoice
         {
@@ -266,7 +266,7 @@ public sealed class MySqlDatabasePersistenceIntegrationTests
         {
             Id = Guid.NewGuid(), TenantId = tenantId, Invoice = invoice, LineNumber = 1,
             Product = product, ProductCode = "MYSQL-SKU-AT-SALE", ProductName = "Product name at sale",
-            Quantity = 2.125m, UnitPrice = 19.95m
+            Quantity = 2L, UnitPrice = 19.95m
         };
         var purchaseInvoice = new ProdInvoice
         {
@@ -278,7 +278,7 @@ public sealed class MySqlDatabasePersistenceIntegrationTests
         {
             Id = Guid.NewGuid(), TenantId = tenantId, ProdInvoice = purchaseInvoice, LineNumber = 1,
             Product = product, ProductCode = "MYSQL-SKU-AT-PURCHASE", ProductName = "Product name at purchase",
-            Quantity = 3.456m, UnitPrice = 8.75m
+            Quantity = 3L, UnitPrice = 8.75m
         };
 
         context.AddRange(client, provider, product, warehouse, stock, invoice, invoiceLine, purchaseInvoice, purchaseLine);
@@ -293,10 +293,10 @@ public sealed class MySqlDatabasePersistenceIntegrationTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(persistedStock.Quantity, Is.EqualTo(12.345m));
-            Assert.That(persistedSalesLine.Quantity, Is.EqualTo(2.125m));
+            Assert.That(persistedStock.Quantity, Is.EqualTo(12L));
+            Assert.That(persistedSalesLine.Quantity, Is.EqualTo(2L));
             Assert.That(persistedSalesLine.UnitPrice, Is.EqualTo(19.95m));
-            Assert.That(persistedPurchaseLine.Quantity, Is.EqualTo(3.456m));
+            Assert.That(persistedPurchaseLine.Quantity, Is.EqualTo(3L));
             Assert.That(persistedPurchaseLine.UnitPrice, Is.EqualTo(8.75m));
             Assert.That(persistedSalesInvoice.ClientName, Is.EqualTo("Client name at sale"));
             Assert.That(persistedPurchaseInvoice.ProviderName, Is.EqualTo("Provider name at purchase"));
@@ -425,22 +425,20 @@ public sealed class MySqlDatabasePersistenceIntegrationTests
         {
             Id = Guid.NewGuid(), TenantId = tenantId, Invoice = invoice, LineNumber = 1,
             Product = product, ProductCode = product.Code, ProductName = product.Name,
-            Quantity = 123456789012345.678m, UnitPrice = 1234567890123456.78m
+            Quantity = 123456789012345L, UnitPrice = 123456789012345.678m
         };
         context.AddRange(client, product, invoice, line);
         await context.SaveChangesAsync(cancellationToken);
         context.ChangeTracker.Clear();
 
         var persisted = await context.InvoiceLines.AsNoTracking().SingleAsync(x => x.Id == line.Id, cancellationToken);
-        var precision = await ReadDecimalPrecisionAsync(context, "InvoiceLines", "Quantity", cancellationToken);
         var scale = await ReadDecimalPrecisionAsync(context, "InvoiceLines", "UnitPrice", cancellationToken);
 
         Assert.Multiple(() =>
         {
-            Assert.That(persisted.Quantity, Is.EqualTo(123456789012345.678m));
-            Assert.That(persisted.UnitPrice, Is.EqualTo(1234567890123456.78m));
-            Assert.That(precision, Is.EqualTo((18, 3)));
-            Assert.That(scale, Is.EqualTo((18, 2)));
+            Assert.That(persisted.Quantity, Is.EqualTo(123456789012345L));
+            Assert.That(persisted.UnitPrice, Is.EqualTo(123456789012345.678m));
+                        Assert.That(scale, Is.EqualTo((18, 3)));
         });
     }
 
@@ -501,7 +499,7 @@ public sealed class MySqlDatabasePersistenceIntegrationTests
         var saleLine = new InvoiceLine
         {
             Id = Guid.NewGuid(), TenantId = tenantId, Invoice = sale, LineNumber = 1, Product = product,
-            ProductCode = "SALE-SKU-SNAPSHOT", ProductName = "Sale product snapshot", Quantity = 2.5m, UnitPrice = 15.25m
+            ProductCode = "SALE-SKU-SNAPSHOT", ProductName = "Sale product snapshot", Quantity = 2L, UnitPrice = 15.25m
         };
         var purchase = new ProdInvoice
         {
@@ -513,7 +511,7 @@ public sealed class MySqlDatabasePersistenceIntegrationTests
         {
             Id = Guid.NewGuid(), TenantId = tenantId, ProdInvoice = purchase, LineNumber = 1, Product = product,
             ProductCode = "PURCHASE-SKU-SNAPSHOT", ProductName = "Purchase product snapshot",
-            Quantity = 4.5m, UnitPrice = 7.75m
+            Quantity = 4L, UnitPrice = 7.75m
         };
 
         context.AddRange(client, provider, product, sale, saleLine, purchase, purchaseLine);

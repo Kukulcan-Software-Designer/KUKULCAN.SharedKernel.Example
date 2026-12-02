@@ -99,7 +99,7 @@ public sealed class PostgreSqlBusinessSearchIntegrationTests
                 TenantId = tenantId,
                 Warehouse = codeMatchingWarehouse,
                 Product = codeMatchingProduct,
-                Quantity = 10m
+                Quantity = 10L
             },
             new WarehouseStock
             {
@@ -107,7 +107,7 @@ public sealed class PostgreSqlBusinessSearchIntegrationTests
                 TenantId = tenantId,
                 Warehouse = nameMatchingWarehouse,
                 Product = nameMatchingProduct,
-                Quantity = 20m
+                Quantity = 20L
             },
             new WarehouseStock
             {
@@ -115,7 +115,7 @@ public sealed class PostgreSqlBusinessSearchIntegrationTests
                 TenantId = tenantId,
                 Warehouse = unrelatedWarehouse,
                 Product = unrelatedProduct,
-                Quantity = 30m
+                Quantity = 30L
             });
 
         var rangeStart = new DateTimeOffset(2026, 10, 1, 0, 0, 0, TimeSpan.Zero);

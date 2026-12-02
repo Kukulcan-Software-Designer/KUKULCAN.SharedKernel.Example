@@ -16,7 +16,7 @@ internal static class DocumentLinePersistenceFailureConstraint
         ExampleDbContext context,
         string providerName,
         string tableName,
-        decimal blockedQuantity)
+        long blockedQuantity)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerName);

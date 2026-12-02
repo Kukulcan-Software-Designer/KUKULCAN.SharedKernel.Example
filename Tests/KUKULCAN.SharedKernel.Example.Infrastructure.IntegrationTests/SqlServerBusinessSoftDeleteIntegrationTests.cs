@@ -62,7 +62,7 @@ public sealed class SqlServerBusinessSoftDeleteIntegrationTests
             Product = product,
             ProductCode = "HISTORY-SKU-SNAPSHOT",
             ProductName = "Product Name at Sale",
-            Quantity = 2.5m,
+            Quantity = 2L,
             UnitPrice = 19.95m
         };
         var purchase = new ProdInvoice
@@ -81,7 +81,7 @@ public sealed class SqlServerBusinessSoftDeleteIntegrationTests
             Product = product,
             ProductCode = "HISTORY-SKU-PURCHASE-SNAPSHOT",
             ProductName = "Product Name at Purchase",
-            Quantity = 7m,
+            Quantity = 7L,
             UnitPrice = 8.75m
         };
 
@@ -132,7 +132,7 @@ public sealed class SqlServerBusinessSoftDeleteIntegrationTests
             Assert.That(historicalInvoice.InvoiceNumber, Is.EqualTo("HISTORY-SALE-001"));
             Assert.That(historicalInvoiceLine.ProductCode, Is.EqualTo("HISTORY-SKU-SNAPSHOT"));
             Assert.That(historicalInvoiceLine.ProductName, Is.EqualTo("Product Name at Sale"));
-            Assert.That(historicalInvoiceLine.Quantity, Is.EqualTo(2.5m));
+            Assert.That(historicalInvoiceLine.Quantity, Is.EqualTo(2L));
             Assert.That(historicalInvoiceLine.UnitPrice, Is.EqualTo(19.95m));
 
             Assert.That(historicalPurchase.ProviderId, Is.EqualTo(provider.Id));
@@ -140,7 +140,7 @@ public sealed class SqlServerBusinessSoftDeleteIntegrationTests
             Assert.That(historicalPurchase.InvoiceNumber, Is.EqualTo("HISTORY-PURCHASE-001"));
             Assert.That(historicalPurchaseLine.ProductCode, Is.EqualTo("HISTORY-SKU-PURCHASE-SNAPSHOT"));
             Assert.That(historicalPurchaseLine.ProductName, Is.EqualTo("Product Name at Purchase"));
-            Assert.That(historicalPurchaseLine.Quantity, Is.EqualTo(7m));
+            Assert.That(historicalPurchaseLine.Quantity, Is.EqualTo(7L));
             Assert.That(historicalPurchaseLine.UnitPrice, Is.EqualTo(8.75m));
         });
 

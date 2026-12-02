@@ -30,7 +30,7 @@ public sealed class SqlServerBusinessPersistenceIntegrationTests
         var warehouse = new Warehouse { TenantId = tenantId, Name = "Main Warehouse" };
         var stock = new WarehouseStock
         {
-            TenantId = tenantId, Warehouse = warehouse, Product = product, Quantity = 12.500m
+            TenantId = tenantId, Warehouse = warehouse, Product = product, Quantity = 12L
         };
         var invoice = new Invoice
         {
@@ -40,7 +40,7 @@ public sealed class SqlServerBusinessPersistenceIntegrationTests
         var invoiceLine = new InvoiceLine
         {
             TenantId = tenantId, Invoice = invoice, LineNumber = 1, Product = product,
-            ProductCode = product.Code, ProductName = product.Name, Quantity = 2.500m, UnitPrice = 19.95m
+            ProductCode = product.Code, ProductName = product.Name, Quantity = 2L, UnitPrice = 19.95m
         };
         var purchase = new ProdInvoice
         {
@@ -50,7 +50,7 @@ public sealed class SqlServerBusinessPersistenceIntegrationTests
         var purchaseLine = new ProdInvoiceLine
         {
             TenantId = tenantId, ProdInvoice = purchase, LineNumber = 1, Product = product,
-            ProductCode = product.Code, ProductName = product.Name, Quantity = 5.000m, UnitPrice = 11.25m
+            ProductCode = product.Code, ProductName = product.Name, Quantity = 5L, UnitPrice = 11.25m
         };
 
         var disposableProduct = new Product
@@ -67,7 +67,7 @@ public sealed class SqlServerBusinessPersistenceIntegrationTests
         };
         var independentStock = new WarehouseStock
         {
-            TenantId = tenantId, Warehouse = independentStockWarehouse, Product = product, Quantity = 3.750m
+            TenantId = tenantId, Warehouse = independentStockWarehouse, Product = product, Quantity = 3L
         };
 
         context.AddRange(
@@ -117,7 +117,7 @@ public sealed class SqlServerBusinessPersistenceIntegrationTests
         {
             Assert.That(persistedStock.Warehouse.Name, Is.EqualTo("Main Warehouse"));
             Assert.That(persistedStock.Product.Code, Is.EqualTo("SKU-001"));
-            Assert.That(persistedStock.Quantity, Is.EqualTo(12.500m));
+            Assert.That(persistedStock.Quantity, Is.EqualTo(12L));
             Assert.That(persistedInvoice.Client.Name, Is.EqualTo("Original Client"));
             Assert.That(persistedInvoice.Lines.Single().Product.Name, Is.EqualTo("Original Product"));
             Assert.That(persistedPurchase.Provider.Name, Is.EqualTo("Original Provider"));
@@ -127,7 +127,7 @@ public sealed class SqlServerBusinessPersistenceIntegrationTests
         var updatedSalesIssuedAt = DateTimeOffset.UtcNow.AddDays(1);
         var updatedPurchaseIssuedAt = DateTimeOffset.UtcNow.AddDays(2);
 
-        persistedStock.Quantity = 8.250m;
+        persistedStock.Quantity = 8L;
         persistedStock.Warehouse.Name = "Renamed Main Warehouse";
         persistedStock.Product.Code = "SKU-001-UPDATED";
         persistedStock.Product.Name = "Renamed Product";
@@ -140,9 +140,9 @@ public sealed class SqlServerBusinessPersistenceIntegrationTests
         persistedInvoice.IssuedAt = updatedSalesIssuedAt;
         persistedPurchase.InvoiceNumber = "PURCHASE-001-UPDATED";
         persistedPurchase.IssuedAt = updatedPurchaseIssuedAt;
-        persistedInvoice.Lines.Single().Quantity = 3.750m;
+        persistedInvoice.Lines.Single().Quantity = 3L;
         persistedInvoice.Lines.Single().UnitPrice = 21.5000m;
-        persistedPurchase.Lines.Single().Quantity = 6.250m;
+        persistedPurchase.Lines.Single().Quantity = 6L;
         persistedPurchase.Lines.Single().UnitPrice = 12.7500m;
         await context.SaveChangesAsync();
         context.ChangeTracker.Clear();
@@ -159,7 +159,7 @@ public sealed class SqlServerBusinessPersistenceIntegrationTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(updatedStock.Quantity, Is.EqualTo(8.250m), "Stock quantity must support updates.");
+            Assert.That(updatedStock.Quantity, Is.EqualTo(8L), "Stock quantity must support updates.");
             Assert.That(updatedClient.City, Is.EqualTo("Updated Client City"), "Client fields must support updates.");
             Assert.That(updatedProvider.City, Is.EqualTo("Updated Provider City"), "Provider fields must support updates.");
             Assert.That(updatedProduct.Code, Is.EqualTo("SKU-001-UPDATED"), "Product code must support updates.");
@@ -169,9 +169,9 @@ public sealed class SqlServerBusinessPersistenceIntegrationTests
             Assert.That(updatedInvoice.IssuedAt, Is.EqualTo(updatedSalesIssuedAt));
             Assert.That(updatedPurchase.InvoiceNumber, Is.EqualTo("PURCHASE-001-UPDATED"));
             Assert.That(updatedPurchase.IssuedAt, Is.EqualTo(updatedPurchaseIssuedAt));
-            Assert.That(persistedSalesLine.Quantity, Is.EqualTo(3.750m));
+            Assert.That(persistedSalesLine.Quantity, Is.EqualTo(3L));
             Assert.That(persistedSalesLine.UnitPrice, Is.EqualTo(21.5000m));
-            Assert.That(persistedPurchaseLine.Quantity, Is.EqualTo(6.250m));
+            Assert.That(persistedPurchaseLine.Quantity, Is.EqualTo(6L));
             Assert.That(persistedPurchaseLine.UnitPrice, Is.EqualTo(12.7500m));
             Assert.That(updatedInvoice.ClientName, Is.EqualTo("Original Client"),
                 "The invoice customer-name snapshot must not change when master data changes.");
@@ -305,12 +305,12 @@ public sealed class SqlServerBusinessPersistenceIntegrationTests
         var salesLine = new InvoiceLine
         {
             TenantId = tenantId, Invoice = invoice, LineNumber = 1, Product = product,
-            ProductCode = product.Code, ProductName = product.Name, Quantity = 1m, UnitPrice = 2m
+            ProductCode = product.Code, ProductName = product.Name, Quantity = 1L, UnitPrice = 2m
         };
         var purchaseLine = new ProdInvoiceLine
         {
             TenantId = tenantId, ProdInvoice = purchaseInvoice, LineNumber = 1, Product = product,
-            ProductCode = product.Code, ProductName = product.Name, Quantity = 1m, UnitPrice = 1m
+            ProductCode = product.Code, ProductName = product.Name, Quantity = 1L, UnitPrice = 1m
         };
         context.AddRange(client, product, warehouse, provider, invoice, purchaseInvoice, salesLine, purchaseLine);
         await context.SaveChangesAsync();
@@ -334,12 +334,12 @@ public sealed class SqlServerBusinessPersistenceIntegrationTests
 
         context.WarehouseStocks.Add(new WarehouseStock
         {
-            TenantId = tenantId, WarehouseId = warehouse.Id, ProductId = product.Id, Quantity = 1m
+            TenantId = tenantId, WarehouseId = warehouse.Id, ProductId = product.Id, Quantity = 1L
         });
         await context.SaveChangesAsync();
         context.WarehouseStocks.Add(new WarehouseStock
         {
-            TenantId = tenantId, WarehouseId = warehouse.Id, ProductId = product.Id, Quantity = 2m
+            TenantId = tenantId, WarehouseId = warehouse.Id, ProductId = product.Id, Quantity = 2L
         });
         await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync(),
             "A warehouse must not contain duplicate stock rows for the same product.");
@@ -366,7 +366,7 @@ public sealed class SqlServerBusinessPersistenceIntegrationTests
         context.InvoiceLines.Add(new InvoiceLine
         {
             TenantId = tenantId, InvoiceId = invoice.Id, ProductId = product.Id, LineNumber = 1,
-            ProductCode = product.Code, ProductName = product.Name, Quantity = 1m, UnitPrice = 2m
+            ProductCode = product.Code, ProductName = product.Name, Quantity = 1L, UnitPrice = 2m
         });
         await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync(),
             "Sales line numbers must be unique within an invoice.");
@@ -375,7 +375,7 @@ public sealed class SqlServerBusinessPersistenceIntegrationTests
         context.ProdInvoiceLines.Add(new ProdInvoiceLine
         {
             TenantId = tenantId, ProdInvoiceId = purchaseInvoice.Id, ProductId = product.Id, LineNumber = 1,
-            ProductCode = product.Code, ProductName = product.Name, Quantity = 1m, UnitPrice = 1m
+            ProductCode = product.Code, ProductName = product.Name, Quantity = 1L, UnitPrice = 1m
         });
         await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync(),
             "Purchase line numbers must be unique within an invoice.");
