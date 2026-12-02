@@ -46,7 +46,7 @@ public sealed class WarehouseStockUpdateEndpointIntegrationTests : ExampleDataba
             Assert.That(payload.GetProperty("id").GetGuid(), Is.EqualTo(fixture.StockId));
             Assert.That(payload.GetProperty("warehouseId").GetGuid(), Is.EqualTo(fixture.WarehouseId));
             Assert.That(payload.GetProperty("productId").GetGuid(), Is.EqualTo(fixture.ProductId));
-            Assert.That(payload.GetProperty("quantity").GetDecimal(), Is.EqualTo(12m));
+            Assert.That(payload.GetProperty("quantity").GetInt64(), Is.EqualTo(12L));
         });
 
         await AssertPersistedStockAsync(fixture.TenantId, fixture.StockId, 12m, 2, fixture.WarehouseId, fixture.ProductId);
@@ -240,7 +240,7 @@ public sealed class WarehouseStockUpdateEndpointIntegrationTests : ExampleDataba
             Assert.That(payload.GetProperty("id").GetGuid(), Is.EqualTo(fixture.StockId));
             Assert.That(payload.GetProperty("warehouseId").GetGuid(), Is.EqualTo(fixture.WarehouseId));
             Assert.That(payload.GetProperty("productId").GetGuid(), Is.EqualTo(fixture.ProductId));
-            Assert.That(payload.GetProperty("quantity").GetDecimal(), Is.EqualTo(fixture.OriginalQuantity));
+            Assert.That(payload.GetProperty("quantity").GetInt64(), Is.EqualTo(fixture.OriginalQuantity));
         });
     }
 

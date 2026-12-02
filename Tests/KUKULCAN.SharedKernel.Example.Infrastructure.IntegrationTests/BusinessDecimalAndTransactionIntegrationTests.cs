@@ -175,13 +175,19 @@ public sealed class BusinessDecimalAndTransactionIntegrationTests
                     "Purchase unit prices must preserve cents exactly.");
             });
 
-                                    var unitPricePrecision = await ReadDecimalPrecisionAsync(
+                                    var stockQuantityType = await ReadColumnDataTypeAsync(reopenedContext, "WarehouseStocks", "Quantity");
+            var invoiceQuantityType = await ReadColumnDataTypeAsync(reopenedContext, "InvoiceLines", "Quantity");
+            var purchaseQuantityType = await ReadColumnDataTypeAsync(reopenedContext, "ProdInvoiceLines", "Quantity");
+            var unitPricePrecision = await ReadDecimalPrecisionAsync(
                 reopenedContext, "InvoiceLines", "UnitPrice");
                         var purchaseUnitPricePrecision = await ReadDecimalPrecisionAsync(
                 reopenedContext, "ProdInvoiceLines", "UnitPrice");
 
             Assert.Multiple(() =>
             {
+                Assert.That(stockQuantityType, Is.EqualTo("bigint"));
+                Assert.That(invoiceQuantityType, Is.EqualTo("bigint"));
+                Assert.That(purchaseQuantityType, Is.EqualTo("bigint"));
                 Assert.That(unitPricePrecision, Is.EqualTo((18, 3)),
                     "InvoiceLines.UnitPrice must be stored as numeric(18,3).");
                 Assert.That(purchaseUnitPricePrecision, Is.EqualTo((18, 3)),
@@ -233,6 +239,46 @@ public sealed class BusinessDecimalAndTransactionIntegrationTests
                 Assert.That(committedInvoiceExists, Is.True,
                     "Data committed before the rolled-back transaction must remain durable.");
             });
+        }
+    }
+
+    private static async Task<string> ReadColumnDataTypeAsync(
+        ExampleDbContext context,
+        string tableName,
+        string columnName)
+    {
+        var connection = context.Database.GetDbConnection();
+        var shouldCloseConnection = connection.State != ConnectionState.Open;
+        if (shouldCloseConnection)
+            await connection.OpenAsync();
+
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT DATA_TYPE
+                FROM INFORMATION_SCHEMA.COLUMNS
+                WHERE TABLE_SCHEMA = 'Example'
+                  AND TABLE_NAME = @tableName
+                  AND COLUMN_NAME = @columnName
+                """;
+            var tableParameter = command.CreateParameter();
+            tableParameter.ParameterName = "@tableName";
+            tableParameter.Value = tableName;
+            command.Parameters.Add(tableParameter);
+            var columnParameter = command.CreateParameter();
+            columnParameter.ParameterName = "@columnName";
+            columnParameter.Value = columnName;
+            command.Parameters.Add(columnParameter);
+            await using var reader = await command.ExecuteReaderAsync();
+            Assert.That(await reader.ReadAsync(), Is.True,
+                $"Expected to find column Example.{tableName}.{columnName}.");
+            return reader.GetString(0);
+        }
+        finally
+        {
+            if (shouldCloseConnection)
+                await connection.CloseAsync();
         }
     }
 

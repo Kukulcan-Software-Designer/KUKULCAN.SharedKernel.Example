@@ -432,11 +432,20 @@ public sealed class MySqlDatabasePersistenceIntegrationTests
         context.ChangeTracker.Clear();
 
         var persisted = await context.InvoiceLines.AsNoTracking().SingleAsync(x => x.Id == line.Id, cancellationToken);
+        var quantityDataType = await context.Database.SqlQueryRaw<string>(
+            """
+            SELECT DATA_TYPE AS Value
+            FROM information_schema.columns
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = 'InvoiceLines'
+              AND COLUMN_NAME = 'Quantity'
+            """).SingleAsync(cancellationToken);
         var scale = await ReadDecimalPrecisionAsync(context, "InvoiceLines", "UnitPrice", cancellationToken);
 
         Assert.Multiple(() =>
         {
             Assert.That(persisted.Quantity, Is.EqualTo(123456789012345L));
+            Assert.That(quantityDataType, Is.EqualTo("bigint"));
             Assert.That(persisted.UnitPrice, Is.EqualTo(123456789012345.678m));
                         Assert.That(scale, Is.EqualTo((18, 3)));
         });

@@ -299,8 +299,8 @@ public sealed class WarehouseStockListingEndpointIntegrationTests : ExampleDatab
 
         Assert.That(response.StatusCode, Is.EqualTo(System.Net.HttpStatusCode.OK));
         var items = await ReadItemsAsync(response);
-        Assert.That(items.Select(item => item.GetProperty("quantity").GetDecimal()),
-            Is.EquivalentTo(new[] { 10m, 15m, 20m }));
+        Assert.That(items.Select(item => item.GetProperty("quantity").GetInt64()),
+            Is.EquivalentTo(new[] { 10L, 15L, 20L }));
     }
 
     [Test]
@@ -356,7 +356,7 @@ public sealed class WarehouseStockListingEndpointIntegrationTests : ExampleDatab
             Assert.That(items.All(item => item.GetProperty("warehouseId").GetGuid() == warehouseId), Is.True);
             Assert.That(items.Select(item => item.GetProperty("productCode").GetString()),
                 Is.EquivalentTo(new[] { "ÁB-100", "AB-200" }));
-            Assert.That(items.All(item => item.GetProperty("quantity").GetDecimal() == 10m), Is.True);
+            Assert.That(items.All(item => item.GetProperty("quantity").GetInt64() == 10L), Is.True);
         });
     }
 
@@ -415,7 +415,7 @@ public sealed class WarehouseStockListingEndpointIntegrationTests : ExampleDatab
             Assert.That(payload.GetProperty("productId").GetGuid(), Is.EqualTo(productId));
             Assert.That(payload.GetProperty("productCode").GetString(), Is.EqualTo("POST-STOCK-001"));
             Assert.That(payload.GetProperty("productName").GetString(), Is.EqualTo("New stock product"));
-            Assert.That(payload.GetProperty("quantity").GetDecimal(), Is.EqualTo(12L));
+            Assert.That(payload.GetProperty("quantity").GetInt64(), Is.EqualTo(12L));
             Assert.That(payload.TryGetProperty("tenantId", out _), Is.False);
             Assert.That(payload.TryGetProperty("isDeleted", out _), Is.False);
             Assert.That(payload.TryGetProperty("deletedOn", out _), Is.False);
