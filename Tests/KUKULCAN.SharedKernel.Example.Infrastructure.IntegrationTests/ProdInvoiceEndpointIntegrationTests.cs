@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
@@ -6,6 +7,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using KUKULCAN.SharedKernel.Abstractions;
 using KUKULCAN.SharedKernel.Database.Configuration;
 using KUKULCAN.SharedKernel.Example.Domain.Entities;
 using KUKULCAN.SharedKernel.Example.Infrastructure;
@@ -15,6 +17,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 
 namespace KUKULCAN.SharedKernel.Example.Infrastructure.IntegrationTests;
@@ -26,6 +29,110 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
     private static readonly string SigningKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
     private const string Issuer = "issue-8-prod-invoice-tests";
     private const string Audience = "issue-8-prod-invoice-api";
+
+    private static readonly DateTimeOffset I18_035FixedUtcNow =
+        new(2026, 12, 2, 12, 0, 0, TimeSpan.Zero);
+
+    [TestCase("2026-12-02T10:00:00Z", true)]
+    [TestCase("2026-12-03T00:30:00+02:00", true)]
+    [TestCase("2026-12-01T23:30:00-02:00", true)]
+    [TestCase("2026-12-02T00:30:00+02:00", false)]
+    [TestCase("2026-12-02T23:30:00-02:00", false)]
+    [TestCase("2026-12-01T23:59:59Z", false)]
+    [TestCase("2026-12-03T00:00:00Z", false)]
+    public async Task CreateProdInvoice_WithIssuedAtOffset_ValidatesUtcCalendarDate(
+        string issuedAtText,
+        bool expectedAccepted)
+    {
+        var tenantId = Guid.NewGuid();
+        var providerName = "I18-035 UTC date provider";
+        var invoiceNumber = $"I18-035-{Guid.NewGuid():N}";
+        var seeded = await SeedProdInvoicesAsync(
+            tenantId,
+            new ProdInvoiceSeed(
+                null,
+                $"I18-035-SEED-{Guid.NewGuid():N}",
+                providerName,
+                I18_035FixedUtcNow));
+        var requestIssuedAt = DateTimeOffset.Parse(issuedAtText, CultureInfo.InvariantCulture);
+        var expectedUtc = requestIssuedAt.ToUniversalTime();
+
+        await using var factory = new ProdInvoiceTestApplicationFactory(
+            ConnectionString,
+            ProviderName,
+            tenantId,
+            I18_035FixedUtcNow);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+
+        int invoiceCountBefore;
+        int lineCountBefore;
+        await using (var beforeContext = CreateDbContext(tenantId))
+        {
+            invoiceCountBefore = await beforeContext.ProdInvoices
+                .CountAsync(entity => entity.TenantId == tenantId);
+            lineCountBefore = await beforeContext.ProdInvoiceLines
+                .CountAsync(entity => entity.TenantId == tenantId);
+        }
+
+        using var response = await client.PostAsJsonAsync(
+            "/api/example/prod-invoices",
+            new
+            {
+                providerId = seeded.ProviderIds[providerName],
+                invoiceNumber,
+                issuedAt = requestIssuedAt,
+                lines = new[]
+                {
+                    new
+                    {
+                        lineNumber = 1,
+                        productId = seeded.ProductIds[0],
+                        quantity = 2m,
+                        unitPrice = 15.50m
+                    }
+                }
+            });
+
+        await using var verificationContext = CreateDbContext(tenantId);
+        if (!expectedAccepted)
+        {
+            var invoiceCountAfter = await verificationContext.ProdInvoices
+                .CountAsync(entity => entity.TenantId == tenantId);
+            var lineCountAfter = await verificationContext.ProdInvoiceLines
+                .CountAsync(entity => entity.TenantId == tenantId);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+                Assert.That(response.Content.Headers.ContentType?.MediaType,
+                    Is.EqualTo("application/problem+json"));
+                Assert.That(invoiceCountAfter, Is.EqualTo(invoiceCountBefore),
+                    "A rejected UTC date must not persist a ProdInvoice header.");
+                Assert.That(lineCountAfter, Is.EqualTo(lineCountBefore),
+                    "A rejected UTC date must not persist ProdInvoiceLine records.");
+            });
+            return;
+        }
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var payload = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var invoiceId = payload.GetProperty("id").GetGuid();
+        var responseIssuedAt = payload.GetProperty("issuedAt").GetDateTimeOffset();
+        var persistedInvoice = await verificationContext.ProdInvoices
+            .SingleAsync(entity => entity.Id == invoiceId && entity.TenantId == tenantId);
+        var persistedLines = await verificationContext.ProdInvoiceLines
+            .Where(line => line.ProdInvoiceId == invoiceId && line.TenantId == tenantId)
+            .ToListAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(responseIssuedAt.ToUniversalTime(), Is.EqualTo(expectedUtc));
+            Assert.That(persistedInvoice.IssuedAt.ToUniversalTime(), Is.EqualTo(expectedUtc));
+            Assert.That(persistedLines, Has.Count.EqualTo(1));
+            Assert.That(persistedLines[0].ProductId, Is.EqualTo(seeded.ProductIds[0]));
+        });
+    }
+
 
     [Test]
     public async Task GetProdInvoices_ReturnsPagedSummariesOrderedByIssuedAtAndIdDescending()
@@ -1538,7 +1645,8 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
     private sealed class ProdInvoiceTestApplicationFactory(
         string connectionString,
         string providerName,
-        Guid tenantId)
+        Guid tenantId,
+        DateTimeOffset? fixedUtcNow = null)
         : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -1561,7 +1669,14 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
             builder.ConfigureAppConfiguration((_, configuration) =>
                 configuration.AddConfiguration(testConfiguration));
             builder.ConfigureServices(services =>
-                services.AddExampleDatabase(testConfiguration));
+            {
+                services.AddExampleDatabase(testConfiguration);
+                if (fixedUtcNow is { } utcNow)
+                {
+                    services.RemoveAll<IClock>();
+                    services.AddSingleton<IClock>(new FixedTestClock(utcNow));
+                }
+            });
         }
     }
 }
