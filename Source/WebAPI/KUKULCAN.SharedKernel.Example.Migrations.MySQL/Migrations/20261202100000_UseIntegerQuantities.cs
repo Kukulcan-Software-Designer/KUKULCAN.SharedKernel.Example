@@ -93,27 +93,27 @@ public partial class UseIntegerQuantities : Migration
 
         migrationBuilder.DropCheckConstraint(
             name: "CK_InvoiceLines_UnitPrice_18_3_Range",
-            table: "InvoiceLines",
+            table: "InvoiceLines"
         );
 
         migrationBuilder.DropCheckConstraint(
             name: "CK_ProdInvoiceLines_UnitPrice_18_3_Range",
-            table: "ProdInvoiceLines",
+            table: "ProdInvoiceLines"
         );
 
         migrationBuilder.DropCheckConstraint(
             name: "CK_WarehouseStocks_Quantity_WholeNumber",
-            table: "WarehouseStocks",
+            table: "WarehouseStocks"
 );
 
         migrationBuilder.DropCheckConstraint(
             name: "CK_InvoiceLines_Quantity_WholeNumber",
-            table: "InvoiceLines",
+            table: "InvoiceLines"
 );
 
         migrationBuilder.DropCheckConstraint(
             name: "CK_ProdInvoiceLines_Quantity_WholeNumber",
-            table: "ProdInvoiceLines",
+            table: "ProdInvoiceLines"
 );
     }
 
@@ -184,12 +184,12 @@ public partial class UseIntegerQuantities : Migration
             oldScale: 3);
         migrationBuilder.DropCheckConstraint(
             name: "CK_InvoiceLines_UnitPrice_TwoDecimalPlaces",
-            table: "InvoiceLines",
+            table: "InvoiceLines"
         );
 
         migrationBuilder.DropCheckConstraint(
             name: "CK_ProdInvoiceLines_UnitPrice_TwoDecimalPlaces",
-            table: "ProdInvoiceLines",
+            table: "ProdInvoiceLines"
         );
 
     }

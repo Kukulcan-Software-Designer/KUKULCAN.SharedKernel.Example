@@ -116,19 +116,19 @@ public partial class UseIntegerQuantities : Migration
         migrationBuilder.DropCheckConstraint(
             name: "CK_WarehouseStocks_Quantity_WholeNumber",
             table: "WarehouseStocks",
-            schema: "Example",
+            schema: "Example"
 );
 
         migrationBuilder.DropCheckConstraint(
             name: "CK_InvoiceLines_Quantity_WholeNumber",
             table: "InvoiceLines",
-            schema: "Example",
+            schema: "Example"
 );
 
         migrationBuilder.DropCheckConstraint(
             name: "CK_ProdInvoiceLines_Quantity_WholeNumber",
             table: "ProdInvoiceLines",
-            schema: "Example",
+            schema: "Example"
 );
     }
 
