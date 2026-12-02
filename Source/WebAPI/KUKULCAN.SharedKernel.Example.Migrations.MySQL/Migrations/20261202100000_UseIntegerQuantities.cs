@@ -27,7 +27,7 @@ public partial class UseIntegerQuantities : Migration
         migrationBuilder.Sql("DROP TEMPORARY TABLE IF EXISTS `__D16_UnitPriceValidation`;");
         migrationBuilder.Sql("""
             CREATE TEMPORARY TABLE `__D16_UnitPriceValidation` (
-                `Value` DECIMAL(18,3) NOT NULL,
+                `Value` DECIMAL(19,3) NOT NULL,
                 CONSTRAINT `CK_D16_UnitPriceValidation` CHECK (
                     `Value` >= -999999999999999.999 AND `Value` <= 999999999999999.999)
             );
@@ -48,7 +48,7 @@ public partial class UseIntegerQuantities : Migration
         migrationBuilder.Sql("DROP TEMPORARY TABLE IF EXISTS `__D16_QuantityDownValidation`;");
         migrationBuilder.Sql("""
             CREATE TEMPORARY TABLE `__D16_QuantityDownValidation` (
-                `Value` DECIMAL(18,3) NOT NULL,
+                `Value` DECIMAL(22,3) NOT NULL,
                 CONSTRAINT `CK_D16_QuantityDownValidation` CHECK (
                     `Value` >= -999999999999999.999 AND `Value` <= 999999999999999.999)
             );
