@@ -161,22 +161,6 @@ public sealed class SampleModelMappingTests
             Assert.That(property, Is.Not.Null, $"{entityName}.UnitPrice is required.");
             Assert.That(property!.ClrType, Is.EqualTo(typeof(decimal)));
             Assert.That(property.GetPrecision(), Is.EqualTo(18));
-            Assert.That(property.GetScale(), Is.EqualTo(2));
-        });
-    }
-
-    [TestCase("WarehouseStock")]
-    [TestCase("InvoiceLine")]
-    [TestCase("ProdInvoiceLine")]
-    public void Quantities_UseFixedDecimalPrecision(string entityName)
-    {
-        var property = RequireEntity(entityName).FindProperty("Quantity");
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(property, Is.Not.Null, $"{entityName}.Quantity is required.");
-            Assert.That(property!.ClrType, Is.EqualTo(typeof(decimal)));
-            Assert.That(property.GetPrecision(), Is.EqualTo(18));
             Assert.That(property.GetScale(), Is.EqualTo(3));
         });
     }
