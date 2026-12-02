@@ -181,6 +181,25 @@ public sealed class SampleModelMappingTests
         });
     }
 
+    [TestCase("WarehouseStock")]
+    [TestCase("InvoiceLine")]
+    [TestCase("ProdInvoiceLine")]
+    public void Quantities_UseIntegerLongTypeWithoutDecimalPrecision(string entityName)
+    {
+        var property = RequireEntity(entityName).FindProperty("Quantity");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(property, Is.Not.Null, $"{entityName}.Quantity is required.");
+            Assert.That(property!.ClrType, Is.EqualTo(typeof(long)),
+                $"{entityName}.Quantity must use Int64 for the approved integer quantity contract.");
+            Assert.That(property.GetPrecision(), Is.Null,
+                $"{entityName}.Quantity must not retain decimal precision metadata.");
+            Assert.That(property.GetScale(), Is.Null,
+                $"{entityName}.Quantity must not retain decimal scale metadata.");
+        });
+    }
+
     private IEntityType RequireEntity(string entityName)
     {
         var entity = _context.Model.GetEntityTypes()
