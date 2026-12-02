@@ -469,6 +469,27 @@ public sealed class WarehouseStockListingEndpointIntegrationTests : ExampleDatab
             "A duplicate WarehouseStock request must not persist an additional stock record.");
     }
 
+
+    [TestCase("minQuantity", "12.0")]
+    [TestCase("minQuantity", "12.5")]
+    [TestCase("maxQuantity", "12.0")]
+    [TestCase("maxQuantity", "12.5")]
+    public async Task GetWarehouseStocks_WithDecimalQuantityFilter_ReturnsBadRequest(
+        string filterName, string filterValue)
+    {
+        var tenantId = Guid.NewGuid();
+        await SeedWarehouseStocksAsync(tenantId);
+
+        await using var factory = new WarehouseStockListingTestApplicationFactory(
+            ConnectionString, ProviderName, tenantId);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+        using var response = await client.GetAsync(
+            $"/api/example/warehouse-stocks?{filterName}={Uri.EscapeDataString(filterValue)}");
+
+        Assert.That(response.StatusCode, Is.EqualTo(System.Net.HttpStatusCode.BadRequest),
+            $"{filterName} must reject decimal notation '{filterValue}'.");
+    }
+
     private async Task SeedWarehouseStocksAsync(Guid tenantId)
     {
         var seedClient = new Client

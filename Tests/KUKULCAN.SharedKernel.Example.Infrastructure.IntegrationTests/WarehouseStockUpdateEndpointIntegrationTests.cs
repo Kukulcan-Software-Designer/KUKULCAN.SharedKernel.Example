@@ -244,6 +244,28 @@ public sealed class WarehouseStockUpdateEndpointIntegrationTests : ExampleDataba
         });
     }
 
+
+    [TestCase("12.0")]
+    [TestCase("12.5")]
+    public async Task PutWarehouseStock_WithDecimalJsonQuantity_ReturnsBadRequestAndPreservesQuantity(string quantityJson)
+    {
+        var fixture = await SeedWarehouseStockAsync();
+        await using var factory = CreateFactory(fixture.TenantId);
+        using var client = CreateAuthenticatedClient(factory, fixture.TenantId);
+
+        using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/example/warehouse-stocks/{fixture.StockId}")
+        {
+            Content = new StringContent("{\\"quantity\\":" + quantityJson + "}", Encoding.UTF8, "application/json")
+        };
+        request.Headers.TryAddWithoutValidation("If-Match", "\\"1\\"");
+        using var response = await client.SendAsync(request);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest),
+            $"The JSON number {quantityJson} is decimal notation and must be rejected even when mathematically integral.");
+        await AssertPersistedStockAsync(
+            fixture.TenantId, fixture.StockId, fixture.OriginalQuantity, 1, fixture.WarehouseId, fixture.ProductId);
+    }
+
     private async Task<WarehouseStockFixture> SeedWarehouseStockAsync()
     {
         var tenantId = Guid.NewGuid();

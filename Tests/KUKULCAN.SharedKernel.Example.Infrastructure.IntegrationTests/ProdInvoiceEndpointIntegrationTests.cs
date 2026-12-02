@@ -1490,6 +1490,59 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
         });
     }
 
+
+    [TestCase("1.0")]
+    [TestCase("1.5")]
+    public async Task PostProdInvoice_WithDecimalJsonQuantity_ReturnsBadRequestAndDoesNotPersistHeaderOrLines(
+        string quantityJson)
+    {
+        var tenantId = Guid.NewGuid();
+        var providerId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var invoiceNumber = $"D16-QTY-HTTP-{Guid.NewGuid():N}";
+
+        await using (var seedContext = CreateDbContext(tenantId))
+        {
+            seedContext.Providers.Add(new Provider
+            {
+                Id = providerId, TenantId = tenantId, Name = "D16 quantity contract supplier",
+                City = "Madrid", State = "Madrid", PostalCode = "28001"
+            });
+            seedContext.Products.Add(new Product
+            {
+                Id = productId, TenantId = tenantId, Code = $"D16-{Guid.NewGuid():N}"[..20],
+                Name = "D16 quantity contract product"
+            });
+            await seedContext.SaveChangesAsync();
+        }
+
+        await using var factory = new ProdInvoiceTestApplicationFactory(ConnectionString, ProviderName, tenantId);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+        var json = "{\\"providerId\\":\\"" + providerId
+            + "\\",\\"invoiceNumber\\":\\"" + invoiceNumber
+            + "\\",\\"issuedAt\\":\\"" + DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)
+            + "\\",\\"lines\\":[{\\"lineNumber\\":1,\\"productId\\":\\"" + productId
+            + "\\",\\"quantity\\":" + quantityJson + ",\\"unitPrice\\":10.00}]}";
+
+        using var response = await client.PostAsync(
+            "/api/example/prod-invoices",
+            new StringContent(json, Encoding.UTF8, "application/json"));
+
+        await using var verificationContext = CreateDbContext(tenantId);
+        var persistedInvoiceCount = await verificationContext.ProdInvoices.CountAsync(
+            invoice => invoice.TenantId == tenantId && invoice.InvoiceNumber == invoiceNumber);
+        var persistedLineCount = await verificationContext.ProdInvoiceLines.CountAsync(
+            line => line.TenantId == tenantId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest),
+                $"ProdInvoice quantity {quantityJson} must be rejected.");
+            Assert.That(persistedInvoiceCount, Is.Zero, "A rejected quantity must not persist the purchase invoice header.");
+            Assert.That(persistedLineCount, Is.Zero, "A rejected quantity must not persist purchase invoice lines.");
+        });
+    }
+
     private async Task<SeededProdInvoices> SeedProdInvoicesAsync(
         Guid tenantId,
         params ProdInvoiceSeed[] invoiceSeeds)
