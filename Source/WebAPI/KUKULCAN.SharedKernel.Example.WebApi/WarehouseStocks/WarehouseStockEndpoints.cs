@@ -152,13 +152,12 @@ public static class WarehouseStockEndpoints
                 detail: "If-Match must contain one strong ETag with a positive integer version.");
         }
 
-        int scale = (decimal.GetBits(request.Quantity)[3] >> 16) & 0x7F;
-        if (request.Quantity < 0 || scale > 3 || request.Quantity > 999999999999999.999m)
+        if (request.Quantity < 0)
         {
             return HttpResults.Problem(
                 statusCode: StatusCodes.Status400BadRequest,
                 title: "Invalid stock quantity",
-                detail: "Quantity must be non-negative and fit the supported decimal precision of 18,3.");
+                detail: "Quantity must be a non-negative integer.");
         }
 
         var stockReferences = await context.WarehouseStocks
@@ -230,7 +229,7 @@ public static class WarehouseStockEndpoints
     }
 
     private static async Task<IResult> GetWarehouseStocksAsync(HttpRequest request,
-        Guid? warehouseId, Guid? productId, decimal? minQuantity, decimal? maxQuantity,
+        Guid? warehouseId, Guid? productId, long? minQuantity, long? maxQuantity,
         string? productCode, string? productName, string? sortBy, string? sortDirection,
         [Microsoft.AspNetCore.Mvc.FromServices] ExampleDbContext context,
         ITenantContext tenantContext, CancellationToken cancellationToken)
@@ -400,13 +399,7 @@ public static class WarehouseStockEndpoints
         }
         else
         {
-            int scale = (decimal.GetBits(request.Quantity)[3] >> 16) & 0x7F;
-            if (scale > 3 || request.Quantity > 999999999999999.999m)
-            {
-                validationErrors[nameof(request.Quantity)] =
-                    ["Quantity must fit the supported decimal precision of 18,3."];
-            }
-        }
+                    }
 
         if (validationErrors.Count > 0)
         {
@@ -479,13 +472,13 @@ public static class WarehouseStockEndpoints
 /// <param name="WarehouseId">The warehouse id value.</param>
 /// <param name="ProductId">The product id value.</param>
 /// <param name="Quantity">The quantity value.</param>
-public sealed record WarehouseStockCreateRequest(Guid WarehouseId, Guid ProductId, decimal Quantity);
+public sealed record WarehouseStockCreateRequest(Guid WarehouseId, Guid ProductId, long Quantity);
 
 /// <summary>Represents an absolute warehouse-stock quantity update.</summary>
-public sealed record WarehouseStockUpdateRequest(decimal Quantity);
+public sealed record WarehouseStockUpdateRequest(long Quantity);
 
 /// <summary>Represents the result of an updated warehouse-stock quantity.</summary>
-public sealed record WarehouseStockUpdateResponse(Guid Id, Guid WarehouseId, Guid ProductId, decimal Quantity);
+public sealed record WarehouseStockUpdateResponse(Guid Id, Guid WarehouseId, Guid ProductId, long Quantity);
 
 /// <summary>Represents warehouse stock list item response data.</summary>
 /// <param name="Id">The id value.</param>
@@ -496,7 +489,7 @@ public sealed record WarehouseStockUpdateResponse(Guid Id, Guid WarehouseId, Gui
 /// <param name="ProductName">The product name value.</param>
 /// <param name="Quantity">The quantity value.</param>
 public sealed record WarehouseStockListItemResponse(Guid Id, Guid WarehouseId, string WarehouseName, Guid ProductId,
-    string ProductCode, string ProductName, decimal Quantity);
+    string ProductCode, string ProductName, long Quantity);
 
 /// <summary>Represents warehouse stock paged response data.</summary>
 /// <param name="Items">The items value.</param>

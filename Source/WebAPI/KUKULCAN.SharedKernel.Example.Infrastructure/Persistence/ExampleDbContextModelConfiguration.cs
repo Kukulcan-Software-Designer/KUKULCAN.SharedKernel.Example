@@ -128,7 +128,6 @@ public static class ExampleDbContextModelConfiguration
             entity.ToTable("WarehouseStocks", includeSchema ? "Example" : null);
             entity.HasKey(stock => stock.Id);
             entity.Property(stock => stock.Id).ValueGeneratedNever();
-            entity.Property(stock => stock.Quantity).HasPrecision(18, 3);
             entity.Property(stock => stock.Version).HasDefaultValue(1);
             entity.HasIndex(stock => new { stock.WarehouseId, stock.ProductId }).IsUnique();
             entity.HasIndex(stock => new { stock.TenantId, stock.ProductId });
@@ -160,8 +159,7 @@ public static class ExampleDbContextModelConfiguration
             entity.Property(line => line.Id).ValueGeneratedNever();
             entity.Property(line => line.ProductCode).HasMaxLength(64).IsRequired();
             entity.Property(line => line.ProductName).HasMaxLength(200).IsRequired();
-            entity.Property(line => line.Quantity).HasPrecision(18, 3);
-            entity.Property(line => line.UnitPrice).HasPrecision(18, 2);
+            entity.Property(line => line.UnitPrice).HasPrecision(18, 3);
             entity.HasIndex(line => new { line.TenantId, line.InvoiceId, line.LineNumber }).IsUnique();
             entity.HasIndex(line => new { line.TenantId, line.ProductId });
             entity.HasOne(line => line.Product)
@@ -196,8 +194,7 @@ public static class ExampleDbContextModelConfiguration
             entity.Property(line => line.Id).ValueGeneratedNever();
             entity.Property(line => line.ProductCode).HasMaxLength(64).IsRequired();
             entity.Property(line => line.ProductName).HasMaxLength(200).IsRequired();
-            entity.Property(line => line.Quantity).HasPrecision(18, 3);
-            entity.Property(line => line.UnitPrice).HasPrecision(18, 2);
+            entity.Property(line => line.UnitPrice).HasPrecision(18, 3);
             entity.HasIndex(line => new { line.TenantId, line.ProdInvoiceId, line.LineNumber }).IsUnique();
             entity.HasIndex(line => new { line.TenantId, line.ProductId });
             entity.HasOne(line => line.Product)
@@ -307,6 +304,11 @@ public static class ExampleDbContextModelConfiguration
         if (clrType == typeof(int))
         {
             return provider == DatabaseProvider.PostgresSql ? "integer" : "int";
+        }
+
+        if (clrType == typeof(long))
+        {
+            return "bigint";
         }
 
         if (clrType == typeof(decimal))

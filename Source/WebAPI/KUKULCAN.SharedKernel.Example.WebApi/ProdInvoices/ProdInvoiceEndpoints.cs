@@ -89,7 +89,7 @@ public static class ProdInvoiceEndpoints
             }
 
             if (requestedLines.Any(line =>
-                    line.Quantity <= 0m || line.Quantity != decimal.Truncate(line.Quantity)))
+                    line.Quantity <= 0))
             {
                 lineValidationErrors[nameof(ProdInvoiceLineCreateRequest.Quantity)] =
                     ["Quantity must be a positive whole number."];
@@ -498,7 +498,7 @@ public sealed record ProdInvoiceCreateRequest(
 public sealed record ProdInvoiceLineCreateRequest(
     int LineNumber,
     Guid ProductId,
-    decimal Quantity,
+    long Quantity,
     decimal UnitPrice);
 
 /// <summary>Represents prod invoice list item response data.</summary>
@@ -529,7 +529,7 @@ public sealed record ProdInvoiceDetailsResponse(Guid Id, string InvoiceNumber, D
 /// <param name="Quantity">The quantity value.</param>
 /// <param name="UnitPrice">The unit price value.</param>
 public sealed record ProdInvoiceLineResponse(Guid Id, int LineNumber, Guid ProductId, string ProductCode,
-    string ProductName, decimal Quantity, decimal UnitPrice);
+    string ProductName, long Quantity, decimal UnitPrice);
 
 /// <summary>Represents prod invoice paged response data.</summary>
 /// <param name="Items">The items value.</param>

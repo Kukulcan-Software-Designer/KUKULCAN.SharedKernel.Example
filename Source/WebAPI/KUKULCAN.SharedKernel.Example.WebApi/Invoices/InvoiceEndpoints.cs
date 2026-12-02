@@ -81,7 +81,7 @@ public static class InvoiceEndpoints
         }
 
         if (request.Lines.Any(line =>
-                line.Quantity <= 0m || line.Quantity != decimal.Truncate(line.Quantity)))
+                line.Quantity <= 0))
         {
             return HttpResults.ValidationProblem(new Dictionary<string, string[]>
             {
@@ -491,7 +491,7 @@ public sealed record InvoiceCreateRequest(
 public sealed record InvoiceLineCreateRequest(
     int LineNumber,
     Guid ProductId,
-    decimal Quantity,
+    long Quantity,
     decimal UnitPrice);
 
 /// <summary>Represents invoice list item response data.</summary>
@@ -522,7 +522,7 @@ public sealed record InvoiceDetailsResponse(Guid Id, string InvoiceNumber, DateT
 /// <param name="Quantity">The quantity value.</param>
 /// <param name="UnitPrice">The unit price value.</param>
 public sealed record InvoiceLineResponse(Guid Id, int LineNumber, Guid ProductId, string ProductCode, string ProductName,
-    decimal Quantity, decimal UnitPrice);
+    long Quantity, decimal UnitPrice);
 
 /// <summary>Represents invoice paged response data.</summary>
 /// <param name="Items">The items value.</param>
