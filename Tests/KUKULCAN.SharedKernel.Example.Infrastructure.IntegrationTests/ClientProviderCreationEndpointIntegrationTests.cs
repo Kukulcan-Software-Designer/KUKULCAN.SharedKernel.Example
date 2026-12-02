@@ -464,7 +464,11 @@ public sealed class ClientProviderCreationEndpointIntegrationTests : ExampleData
             "A soft-deleted Product must not be updateable.");
 
         await using var verification = CreateDbContext(tenantId);
-        var persisted = await verification.Products.SingleAsync(product => product.Id == productId);
+        var persisted = await verification.Products
+            .IgnoreQueryFilters(["SoftDeleteFilter"])
+            .SingleAsync(product =>
+                product.Id == productId &&
+                product.TenantId == tenantId);
         Assert.Multiple(() =>
         {
             Assert.That(persisted.TenantId, Is.EqualTo(tenantId));
