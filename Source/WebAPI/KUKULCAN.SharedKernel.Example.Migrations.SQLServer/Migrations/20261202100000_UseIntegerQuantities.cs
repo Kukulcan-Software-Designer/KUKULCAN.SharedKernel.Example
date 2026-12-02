@@ -16,31 +16,31 @@ public partial class UseIntegerQuantities : Migration
             name: "CK_InvoiceLines_UnitPrice_18_3_Range",
             table: "InvoiceLines",
             schema: "Example",
-            sql: "UnitPrice >= -999999999999999.999 AND UnitPrice <= 999999999999999.999");
+            sql: "[UnitPrice] >= -999999999999999.999 AND [UnitPrice] <= 999999999999999.999");
 
         migrationBuilder.AddCheckConstraint(
             name: "CK_ProdInvoiceLines_UnitPrice_18_3_Range",
             table: "ProdInvoiceLines",
             schema: "Example",
-            sql: "UnitPrice >= -999999999999999.999 AND UnitPrice <= 999999999999999.999");
+            sql: "[UnitPrice] >= -999999999999999.999 AND [UnitPrice] <= 999999999999999.999");
 
         migrationBuilder.AddCheckConstraint(
             name: "CK_WarehouseStocks_Quantity_WholeNumber",
             table: "WarehouseStocks",
             schema: "Example",
-            sql: "Quantity = FLOOR(Quantity)");
+            sql: "[Quantity] = FLOOR([Quantity])");
 
         migrationBuilder.AddCheckConstraint(
             name: "CK_InvoiceLines_Quantity_WholeNumber",
             table: "InvoiceLines",
             schema: "Example",
-            sql: "Quantity = FLOOR(Quantity)");
+            sql: "[Quantity] = FLOOR([Quantity])");
 
         migrationBuilder.AddCheckConstraint(
             name: "CK_ProdInvoiceLines_Quantity_WholeNumber",
             table: "ProdInvoiceLines",
             schema: "Example",
-            sql: "Quantity = FLOOR(Quantity)");
+            sql: "[Quantity] = FLOOR([Quantity])");
 
         migrationBuilder.AlterColumn<long>(
             name: "Quantity",
@@ -138,13 +138,13 @@ public partial class UseIntegerQuantities : Migration
             name: "CK_InvoiceLines_UnitPrice_TwoDecimalPlaces",
             table: "InvoiceLines",
             schema: "Example",
-            sql: "UnitPrice = ROUND(UnitPrice, 2)");
+            sql: "[UnitPrice] = ROUND([UnitPrice], 2)");
 
         migrationBuilder.AddCheckConstraint(
             name: "CK_ProdInvoiceLines_UnitPrice_TwoDecimalPlaces",
             table: "ProdInvoiceLines",
             schema: "Example",
-            sql: "UnitPrice = ROUND(UnitPrice, 2)");
+            sql: "[UnitPrice] = ROUND([UnitPrice], 2)");
 
         migrationBuilder.AlterColumn<decimal>(
             name: "Quantity",
