@@ -15,17 +15,17 @@ public partial class UseIntegerQuantities : Migration
         migrationBuilder.AddCheckConstraint(
             name: "CK_WarehouseStocks_Quantity_WholeNumber",
             table: "WarehouseStocks",
-            sql: "`Quantity` = FLOOR(`Quantity`)");
+            sql: "Quantity = FLOOR(Quantity)");
 
         migrationBuilder.AddCheckConstraint(
             name: "CK_InvoiceLines_Quantity_WholeNumber",
             table: "InvoiceLines",
-            sql: "`Quantity` = FLOOR(`Quantity`)");
+            sql: "Quantity = FLOOR(Quantity)");
 
         migrationBuilder.AddCheckConstraint(
             name: "CK_ProdInvoiceLines_Quantity_WholeNumber",
             table: "ProdInvoiceLines",
-            sql: "`Quantity` = FLOOR(`Quantity`)");
+            sql: "Quantity = FLOOR(Quantity)");
 
         migrationBuilder.AlterColumn<long>(
             name: "Quantity",
