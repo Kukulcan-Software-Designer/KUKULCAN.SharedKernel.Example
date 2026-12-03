@@ -105,7 +105,16 @@ public static class InvoiceEndpoints
             });
         }
 
-        if (DateOnly.FromDateTime(request.IssuedAt.UtcDateTime)
+        if (!TryParseExplicitDateTimeOffset(request.IssuedAt, out DateTimeOffset parsedIssuedAt))
+        {
+            return HttpResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(InvoiceCreateRequest.IssuedAt)] = ["IssuedAt must be an ISO 8601 instant with an explicit UTC offset."]
+            });
+        }
+
+        DateTimeOffset issuedAtUtc = parsedIssuedAt.ToUniversalTime();
+        if (DateOnly.FromDateTime(issuedAtUtc.UtcDateTime)
             != DateOnly.FromDateTime(clock.UtcNow.UtcDateTime))
         {
             return HttpResults.ValidationProblem(new Dictionary<string, string[]>
@@ -157,7 +166,7 @@ public static class InvoiceEndpoints
             TenantId = tenantContext.TenantId,
             ClientId = client.Id,
             InvoiceNumber = request.InvoiceNumber,
-            IssuedAt = request.IssuedAt.ToUniversalTime(),
+            IssuedAt = issuedAtUtc,
             ClientName = client.Name
         };
 
@@ -447,13 +456,18 @@ public static class InvoiceEndpoints
             totalPages));
     }
 
-    private static bool TryParseExplicitDateTimeOffset(string value, out DateTimeOffset result)
+    private static bool TryParseExplicitDateTimeOffset(string? value, out DateTimeOffset result)
     {
+        result = default;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
         string trimmed = value.Trim();
         bool hasExplicitOffset = trimmed.EndsWith("Z", StringComparison.OrdinalIgnoreCase)
             || Regex.IsMatch(trimmed, @"[+-]\d{2}:\d{2}$", RegexOptions.CultureInvariant);
 
-        result = default;
         return hasExplicitOffset
             && DateTimeOffset.TryParse(
                 trimmed,
@@ -484,7 +498,7 @@ public static class InvoiceEndpoints
 public sealed record InvoiceCreateRequest(
     Guid ClientId,
     string InvoiceNumber,
-    DateTimeOffset IssuedAt,
+    string IssuedAt,
     IReadOnlyList<InvoiceLineCreateRequest> Lines);
 
 /// <summary>Represents an invoice line creation request.</summary>

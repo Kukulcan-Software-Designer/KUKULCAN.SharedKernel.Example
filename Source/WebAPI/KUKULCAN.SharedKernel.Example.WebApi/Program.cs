@@ -66,7 +66,22 @@ builder.Services.AddProblemDetails(options =>
         }
     };
 });
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options =>
+{
+    options.AddSchemaTransformer((schema, context, _) =>
+    {
+        if (context.JsonTypeInfo.Type == typeof(InvoiceCreateRequest)
+            || context.JsonTypeInfo.Type == typeof(ProdInvoiceCreateRequest))
+        {
+            if (schema.Properties.TryGetValue("issuedAt", out var issuedAtSchema))
+            {
+                issuedAtSchema.Format = "date-time";
+            }
+        }
+
+        return Task.CompletedTask;
+    });
+});
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddTransient<I18nServiceTokenHandler>();
 builder.Services.AddHttpClient("KukulcanI18N", client =>

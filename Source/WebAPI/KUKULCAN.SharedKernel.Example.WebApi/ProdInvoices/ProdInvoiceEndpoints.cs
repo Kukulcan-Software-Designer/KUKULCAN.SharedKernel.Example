@@ -107,7 +107,16 @@ public static class ProdInvoiceEndpoints
             return HttpResults.ValidationProblem(lineValidationErrors);
         }
 
-        if (DateOnly.FromDateTime(request.IssuedAt.UtcDateTime)
+        if (!TryParseExplicitDateTimeOffset(request.IssuedAt, out DateTimeOffset parsedIssuedAt))
+        {
+            return HttpResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(ProdInvoiceCreateRequest.IssuedAt)] = ["IssuedAt must be an ISO 8601 instant with an explicit UTC offset."]
+            });
+        }
+
+        DateTimeOffset issuedAtUtc = parsedIssuedAt.ToUniversalTime();
+        if (DateOnly.FromDateTime(issuedAtUtc.UtcDateTime)
             != DateOnly.FromDateTime(clock.UtcNow.UtcDateTime))
         {
             return HttpResults.ValidationProblem(new Dictionary<string, string[]>
@@ -159,7 +168,7 @@ public static class ProdInvoiceEndpoints
             TenantId = tenantContext.TenantId,
             ProviderId = provider.Id,
             InvoiceNumber = request.InvoiceNumber,
-            IssuedAt = request.IssuedAt.ToUniversalTime(),
+            IssuedAt = issuedAtUtc,
             ProviderName = provider.Name
         };
 
@@ -454,13 +463,18 @@ public static class ProdInvoiceEndpoints
             totalPages));
     }
 
-    private static bool TryParseExplicitDateTimeOffset(string value, out DateTimeOffset result)
+    private static bool TryParseExplicitDateTimeOffset(string? value, out DateTimeOffset result)
     {
+        result = default;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
         string trimmed = value.Trim();
         bool hasExplicitOffset = trimmed.EndsWith("Z", StringComparison.OrdinalIgnoreCase)
             || Regex.IsMatch(trimmed, @"[+-]\d{2}:\d{2}$", RegexOptions.CultureInvariant);
 
-        result = default;
         return hasExplicitOffset
             && DateTimeOffset.TryParse(
                 trimmed,
@@ -491,7 +505,7 @@ public static class ProdInvoiceEndpoints
 public sealed record ProdInvoiceCreateRequest(
     Guid ProviderId,
     string InvoiceNumber,
-    DateTimeOffset IssuedAt,
+    string IssuedAt,
     IReadOnlyList<ProdInvoiceLineCreateRequest> Lines);
 
 /// <summary>Represents a purchase invoice line creation request.</summary>
