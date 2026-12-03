@@ -133,6 +133,75 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
 
 
     [Test]
+    public async Task CreateInvoice_WithoutExplicitIssuedAtOffset_ReturnsBadRequestAndDoesNotPersistInvoiceOrLines()
+    {
+        var tenantId = Guid.NewGuid();
+        const string clientName = "I18-035 Missing offset client";
+        var invoiceNumber = $"I18-035-NO-OFFSET-{Guid.NewGuid():N}";
+        var seeded = await SeedInvoicesAsync(
+            tenantId,
+            new InvoiceSeed(
+                null,
+                $"I18-035-SEED-{Guid.NewGuid():N}",
+                clientName,
+                I18_035FixedUtcNow));
+
+        await using var factory = new InvoiceTestApplicationFactory(
+            ConnectionString,
+            ProviderName,
+            tenantId,
+            I18_035FixedUtcNow);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+
+        int invoiceCountBefore;
+        int lineCountBefore;
+        await using (var beforeContext = CreateDbContext(tenantId))
+        {
+            invoiceCountBefore = await beforeContext.Invoices.CountAsync(entity => entity.TenantId == tenantId);
+            lineCountBefore = await beforeContext.InvoiceLines.CountAsync(entity => entity.TenantId == tenantId);
+        }
+
+        var requestBody = JsonSerializer.Serialize(new
+        {
+            clientId = seeded.ClientIds[clientName],
+            invoiceNumber,
+            issuedAt = "2026-12-02T10:00:00",
+            lines = new[]
+            {
+                new
+                {
+                    lineNumber = 1,
+                    productId = seeded.ProductIds[0],
+                    quantity = 2L,
+                    unitPrice = 15.50m
+                }
+            }
+        });
+
+        using var response = await client.PostAsync(
+            "/api/example/invoices",
+            new StringContent(requestBody, Encoding.UTF8, "application/json"));
+
+        await using var verificationContext = CreateDbContext(tenantId);
+        var invoiceCountAfter = await verificationContext.Invoices
+            .CountAsync(entity => entity.TenantId == tenantId);
+        var lineCountAfter = await verificationContext.InvoiceLines
+            .CountAsync(entity => entity.TenantId == tenantId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(response.Content.Headers.ContentType?.MediaType,
+                Is.EqualTo("application/problem+json"));
+            Assert.That(invoiceCountAfter, Is.EqualTo(invoiceCountBefore),
+                "A request without an explicit IssuedAt offset must not persist an Invoice header.");
+            Assert.That(lineCountAfter, Is.EqualTo(lineCountBefore),
+                "A request without an explicit IssuedAt offset must not persist InvoiceLine records.");
+        });
+    }
+
+
+    [Test]
     public async Task GetInvoices_ReturnsPagedSummariesOrderedByIssuedAtAndIdDescending()
     {
         var tenantId = Guid.NewGuid();
