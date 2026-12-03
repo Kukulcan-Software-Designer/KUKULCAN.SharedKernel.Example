@@ -70,13 +70,14 @@ builder.Services.AddOpenApi(options =>
 {
     options.AddSchemaTransformer((schema, context, _) =>
     {
-        if (context.JsonTypeInfo.Type == typeof(InvoiceCreateRequest)
-            || context.JsonTypeInfo.Type == typeof(ProdInvoiceCreateRequest))
+        if ((context.JsonTypeInfo.Type == typeof(InvoiceCreateRequest)
+                || context.JsonTypeInfo.Type == typeof(ProdInvoiceCreateRequest))
+            && schema is Microsoft.OpenApi.OpenApiSchema requestSchema
+            && requestSchema.Properties is { } properties
+            && properties.TryGetValue("issuedAt", out var issuedAtSchema)
+            && issuedAtSchema is Microsoft.OpenApi.OpenApiSchema concreteIssuedAtSchema)
         {
-            if (schema.Properties.TryGetValue("issuedAt", out var issuedAtSchema))
-            {
-                issuedAtSchema.Format = "date-time";
-            }
+            concreteIssuedAtSchema.Format = "date-time";
         }
 
         return Task.CompletedTask;
