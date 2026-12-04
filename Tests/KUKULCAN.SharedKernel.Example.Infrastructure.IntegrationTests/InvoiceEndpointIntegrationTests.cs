@@ -1727,6 +1727,20 @@ public sealed class InvoiceEndpointIntegrationTests : ExampleDatabaseTestFixture
         var persistedLineCount = await verificationContext.InvoiceLines.CountAsync(
             line => line.TenantId == tenantId);
 
+        Assert.That(response.Content.Headers.ContentType?.MediaType,
+            Is.EqualTo("application/problem+json"),
+            "HTTP 400 validation errors must use the ProblemDetails media type.");
+
+        using var problem = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+        var root = problem.RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(root.ValueKind, Is.EqualTo(JsonValueKind.Object));
+            Assert.That(root.GetProperty("status").GetInt32(), Is.EqualTo((int)HttpStatusCode.BadRequest));
+            Assert.That(root.GetProperty("type").GetString(), Is.Not.Null.And.Not.Empty);
+            Assert.That(root.GetProperty("title").GetString(), Is.Not.Null.And.Not.Empty);
+        });
+
         Assert.Multiple(() =>
         {
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest),
