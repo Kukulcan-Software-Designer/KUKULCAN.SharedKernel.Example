@@ -6,6 +6,7 @@ using KUKULCAN.SharedKernel.Database.Abstractions;
 using KUKULCAN.SharedKernel.Example.Domain.Entities;
 using KUKULCAN.SharedKernel.Example.Infrastructure.Persistence;
 using KUKULCAN.SharedKernel.Example.WebApi.Pagination;
+using KUKULCAN.SharedKernel.Example.WebApi.Persistence;
 using Microsoft.EntityFrameworkCore;
 using HttpResults = Microsoft.AspNetCore.Http.Results;
 
@@ -60,7 +61,8 @@ public static class ProdInvoiceEndpoints
             .Produces<ProdInvoiceDetailsResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status403Forbidden)
-            .Produces(StatusCodes.Status404NotFound);
+            .Produces(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         return endpoints;
     }
@@ -99,6 +101,12 @@ public static class ProdInvoiceEndpoints
             {
                 lineValidationErrors[nameof(ProdInvoiceLineCreateRequest.UnitPrice)] =
                     ["UnitPrice must be positive."];
+            }
+
+            if (requestedLines.Any(line => line.UnitPrice != decimal.Round(line.UnitPrice, 3)))
+            {
+                lineValidationErrors[nameof(ProdInvoiceLineCreateRequest.UnitPrice)] =
+                    ["UnitPrice must not contain more than three decimal places."];
             }
         }
 
@@ -196,7 +204,18 @@ public static class ProdInvoiceEndpoints
         // Persist the complete aggregate in one SaveChanges call. EF Core wraps
         // the generated INSERT statements in a transaction for relational providers.
         context.ProdInvoices.Add(invoice);
-        await context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (
+            DocumentLineConstraintException.IsViolationOf(exception, "IX_ProdInvoiceLines_TenantId_ProdInvoiceId_LineNumber"))
+        {
+            return HttpResults.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "Duplicate purchase invoice line number.",
+                detail: "Purchase invoice line numbers must be unique within the document.");
+        }
 
         ProdInvoiceLineResponse[] lines =
         [

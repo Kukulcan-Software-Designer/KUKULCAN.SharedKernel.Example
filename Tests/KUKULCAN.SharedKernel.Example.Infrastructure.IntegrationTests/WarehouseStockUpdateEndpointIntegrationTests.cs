@@ -262,6 +262,7 @@ public sealed class WarehouseStockUpdateEndpointIntegrationTests : ExampleDataba
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest),
             $"The JSON number {quantityJson} is decimal notation and must be rejected even when mathematically integral.");
+        await AssertProblemDetailsAsync(response);
         await AssertPersistedStockAsync(
             fixture.TenantId, fixture.StockId, fixture.OriginalQuantity, 1, fixture.WarehouseId, fixture.ProductId);
     }

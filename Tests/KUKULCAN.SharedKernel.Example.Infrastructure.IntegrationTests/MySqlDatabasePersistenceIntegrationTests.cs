@@ -427,7 +427,19 @@ public sealed class MySqlDatabasePersistenceIntegrationTests
             Product = product, ProductCode = product.Code, ProductName = product.Name,
             Quantity = 123456789012345L, UnitPrice = 123456789012345.678m
         };
-        context.AddRange(client, product, invoice, line);
+        var provider = new Provider { Id = Guid.NewGuid(), TenantId = tenantId, Name = "Decimal supplier", City = "Madrid", State = "Madrid", PostalCode = "28001" };
+        var purchase = new ProdInvoice
+        {
+            Id = Guid.NewGuid(), TenantId = tenantId, Provider = provider,
+            InvoiceNumber = "DECIMAL-MYSQL-PUR-001", IssuedAt = DateTimeOffset.UtcNow, ProviderName = provider.Name
+        };
+        var purchaseLine = new ProdInvoiceLine
+        {
+            Id = Guid.NewGuid(), TenantId = tenantId, ProdInvoice = purchase, LineNumber = 1,
+            Product = product, ProductCode = product.Code, ProductName = product.Name,
+            Quantity = 987654321012345L, UnitPrice = 987654321012345.678m
+        };
+        context.AddRange(client, product, invoice, line, provider, purchase, purchaseLine);
         await context.SaveChangesAsync(cancellationToken);
         context.ChangeTracker.Clear();
 
@@ -441,13 +453,27 @@ public sealed class MySqlDatabasePersistenceIntegrationTests
               AND COLUMN_NAME = 'Quantity'
             """).SingleAsync(cancellationToken);
         var scale = await ReadDecimalPrecisionAsync(context, "InvoiceLines", "UnitPrice", cancellationToken);
+        var purchasePersisted = await context.ProdInvoiceLines.AsNoTracking().SingleAsync(x => x.Id == purchaseLine.Id, cancellationToken);
+        var purchaseQuantityDataType = await context.Database.SqlQueryRaw<string>(
+            """
+            SELECT DATA_TYPE AS Value
+            FROM information_schema.columns
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = 'ProdInvoiceLines'
+              AND COLUMN_NAME = 'Quantity'
+            """).SingleAsync(cancellationToken);
+        var purchaseScale = await ReadDecimalPrecisionAsync(context, "ProdInvoiceLines", "UnitPrice", cancellationToken);
 
         Assert.Multiple(() =>
         {
             Assert.That(persisted.Quantity, Is.EqualTo(123456789012345L));
             Assert.That(quantityDataType, Is.EqualTo("bigint"));
             Assert.That(persisted.UnitPrice, Is.EqualTo(123456789012345.678m));
-                        Assert.That(scale, Is.EqualTo((18, 3)));
+            Assert.That(scale, Is.EqualTo((18, 3)));
+            Assert.That(purchasePersisted.Quantity, Is.EqualTo(987654321012345L));
+            Assert.That(purchaseQuantityDataType, Is.EqualTo("bigint"));
+            Assert.That(purchasePersisted.UnitPrice, Is.EqualTo(987654321012345.678m));
+            Assert.That(purchaseScale, Is.EqualTo((18, 3)));
         });
     }
 

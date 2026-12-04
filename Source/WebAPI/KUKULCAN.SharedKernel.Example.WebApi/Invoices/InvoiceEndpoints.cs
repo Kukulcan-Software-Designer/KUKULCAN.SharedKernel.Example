@@ -6,6 +6,7 @@ using KUKULCAN.SharedKernel.Database.Abstractions;
 using KUKULCAN.SharedKernel.Example.Domain.Entities;
 using KUKULCAN.SharedKernel.Example.Infrastructure.Persistence;
 using KUKULCAN.SharedKernel.Example.WebApi.Pagination;
+using KUKULCAN.SharedKernel.Example.WebApi.Persistence;
 using Microsoft.EntityFrameworkCore;
 using HttpResults = Microsoft.AspNetCore.Http.Results;
 
@@ -60,7 +61,8 @@ public static class InvoiceEndpoints
             .Produces<InvoiceDetailsResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status403Forbidden)
-            .Produces(StatusCodes.Status404NotFound);
+            .Produces(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         return endpoints;
     }
@@ -94,6 +96,14 @@ public static class InvoiceEndpoints
             return HttpResults.ValidationProblem(new Dictionary<string, string[]>
             {
                 [nameof(InvoiceLineCreateRequest.UnitPrice)] = ["UnitPrice must be greater than zero."]
+            });
+        }
+
+        if (request.Lines.Any(line => line.UnitPrice != decimal.Round(line.UnitPrice, 3)))
+        {
+            return HttpResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(InvoiceLineCreateRequest.UnitPrice)] = ["UnitPrice must not contain more than three decimal places."]
             });
         }
 
@@ -192,7 +202,18 @@ public static class InvoiceEndpoints
             .ToList();
 
         context.Invoices.Add(invoice);
-        await context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (
+            DocumentLineConstraintException.IsViolationOf(exception, "IX_InvoiceLines_TenantId_InvoiceId_LineNumber"))
+        {
+            return HttpResults.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "Duplicate invoice line number.",
+                detail: "Invoice line numbers must be unique within the invoice.");
+        }
 
         InvoiceLineResponse[] lines =
         [
