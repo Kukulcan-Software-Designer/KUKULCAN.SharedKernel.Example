@@ -4,6 +4,7 @@ using KUKULCAN.SharedKernel.Database.Abstractions;
 using KUKULCAN.SharedKernel.Example.Domain.Entities;
 using KUKULCAN.SharedKernel.Example.Infrastructure.Persistence;
 using KUKULCAN.SharedKernel.Example.WebApi.Pagination;
+using KUKULCAN.SharedKernel.Example.WebApi.Concurrency;
 using Microsoft.EntityFrameworkCore;
 using HttpResults = Microsoft.AspNetCore.Http.Results;
 
@@ -56,41 +57,42 @@ public static class ProductEndpoints
             .Produces(StatusCodes.Status403Forbidden)
             .Produces(StatusCodes.Status409Conflict);
 
+        endpoints.MapPut("/api/example/products/{id}", UpdateProductAsync)
+            .WithName("UpdateProduct")
+            .WithTags("Products")
+            .Produces<ProductListItemResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status409Conflict);
+
         return endpoints;
     }
 
     private static async Task<IResult> GetProductByIdAsync(string id,
         [Microsoft.AspNetCore.Mvc.FromServices] ExampleDbContext context, ITenantContext tenantContext,
+        HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         if (!Guid.TryParse(id, out Guid parsedId))
-        {
-            return HttpResults.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Invalid route parameter",
-                detail: "The identifier must be a valid GUID.");
-        }
+            return HttpResults.Problem(statusCode: StatusCodes.Status400BadRequest,
+                title: "Invalid route parameter", detail: "The identifier must be a valid GUID.");
 
         if (tenantContext.TenantId == Guid.Empty)
-        {
             return HttpResults.Forbid();
-        }
 
-        ProductListItemResponse? product = await context.Products
+        Product? product = await context.Products
             .AsNoTracking()
-            .Where(entity =>
+            .SingleOrDefaultAsync(entity =>
                 entity.Id == parsedId
-                && entity.TenantId == tenantContext.TenantId)
-            .Select(entity => new ProductListItemResponse(
-                entity.Id,
-                entity.Code,
-                entity.Name,
-                entity.Description))
-            .SingleOrDefaultAsync(cancellationToken);
+                && entity.TenantId == tenantContext.TenantId,
+                cancellationToken);
 
-        return product is null
-            ? HttpResults.NotFound()
-            : HttpResults.Ok(product);
+        if (product is null)
+            return HttpResults.NotFound();
+
+        httpContext.Response.Headers["ETag"] = EntityVersionEtag.Format(product.Version);
+        return HttpResults.Ok(new ProductListItemResponse(product.Id, product.Code, product.Name, product.Description));
     }
 
     private static string NormalizeSearchText(string value)
@@ -294,6 +296,79 @@ public static class ProductEndpoints
 
         return HttpResults.Created($"/api/example/products/{product.Id}", response);
     }
+    private static async Task<IResult> UpdateProductAsync(
+        string id,
+        ProductCreateRequest request,
+        HttpRequest httpRequest,
+        HttpContext httpContext,
+        [Microsoft.AspNetCore.Mvc.FromServices] ExampleDbContext context,
+        ITenantContext tenantContext,
+        CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(id, out Guid parsedId))
+            return HttpResults.Problem(statusCode: StatusCodes.Status400BadRequest,
+                title: "Invalid route parameter", detail: "The identifier must be a valid GUID.");
+
+        string code = request.Code?.Trim() ?? string.Empty;
+        string name = request.Name?.Trim() ?? string.Empty;
+        string? description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
+
+        var validationErrors = new Dictionary<string, string[]>();
+        if (code.Length == 0)
+            validationErrors[nameof(request.Code)] = ["Code is required."];
+        else if (code.Length > 64)
+            validationErrors[nameof(request.Code)] = ["Code must not exceed 64 characters."];
+        if (name.Length == 0)
+            validationErrors[nameof(request.Name)] = ["Name is required."];
+        else if (name.Length > 200)
+            validationErrors[nameof(request.Name)] = ["Name must not exceed 200 characters."];
+        if (description?.Length > 1000)
+            validationErrors[nameof(request.Description)] = ["Description must not exceed 1000 characters."];
+        if (validationErrors.Count > 0)
+            return HttpResults.ValidationProblem(validationErrors);
+        if (tenantContext.TenantId == Guid.Empty)
+            return HttpResults.Forbid();
+
+        Product? entity = await context.Products.AsNoTracking().SingleOrDefaultAsync(product =>
+            product.Id == parsedId && product.TenantId == tenantContext.TenantId, cancellationToken);
+        if (entity is null)
+            return HttpResults.NotFound();
+
+        string ifMatch = httpRequest.Headers["If-Match"].ToString();
+        int expectedVersion = entity.Version;
+        if (!string.IsNullOrWhiteSpace(ifMatch)
+            && !EntityVersionEtag.TryParseStrong(ifMatch, out expectedVersion))
+            return HttpResults.Problem(statusCode: StatusCodes.Status400BadRequest,
+                title: "Invalid If-Match header",
+                detail: "If-Match must contain one strong ETag with a positive integer version.");
+
+        bool codeAlreadyExists = await context.Products.AnyAsync(product =>
+            product.TenantId == tenantContext.TenantId && product.Id != parsedId && product.Code == code,
+            cancellationToken);
+        if (codeAlreadyExists)
+            return HttpResults.Conflict();
+
+        int updated = await context.Products
+            .Where(product => product.Id == parsedId && product.TenantId == tenantContext.TenantId && product.Version == expectedVersion)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(product => product.Code, code)
+                .SetProperty(product => product.Name, name)
+                .SetProperty(product => product.Description, description)
+                .SetProperty(product => product.Version, product => product.Version + 1),
+                cancellationToken);
+
+        if (updated == 0)
+        {
+            bool stillExists = await context.Products.AnyAsync(product =>
+                product.Id == parsedId && product.TenantId == tenantContext.TenantId,
+                cancellationToken);
+            return stillExists ? HttpResults.Conflict() : HttpResults.NotFound();
+        }
+
+        httpContext.Response.Headers["ETag"] = EntityVersionEtag.Format(expectedVersion + 1);
+        return HttpResults.Ok(new ProductListItemResponse(entity.Id, code, name, description));
+    }
+
 }
 
 /// <summary>Represents product create request data.</summary>

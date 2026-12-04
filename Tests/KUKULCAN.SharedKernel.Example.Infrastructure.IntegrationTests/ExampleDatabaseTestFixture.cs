@@ -203,7 +203,7 @@ public abstract class ExampleDatabaseTestFixture
         var stock = new WarehouseStock
         {
             Id = Guid.NewGuid(), TenantId = tenantId, WarehouseId = warehouse.Id,
-            ProductId = product.Id, Quantity = 125.5m
+            ProductId = product.Id, Quantity = 125L
         };
         var salesInvoice = new Invoice
         {
@@ -215,7 +215,7 @@ public abstract class ExampleDatabaseTestFixture
         {
             Id = Guid.NewGuid(), TenantId = tenantId, InvoiceId = salesInvoice.Id,
             LineNumber = 1, ProductId = product.Id, ProductCode = product.Code,
-            ProductName = product.Name, Quantity = 2m, UnitPrice = 19.95m
+            ProductName = product.Name, Quantity = 2L, UnitPrice = 19.95m
         };
         var purchaseInvoice = new ProdInvoice
         {
@@ -227,7 +227,7 @@ public abstract class ExampleDatabaseTestFixture
         {
             Id = Guid.NewGuid(), TenantId = tenantId, ProdInvoiceId = purchaseInvoice.Id,
             LineNumber = 1, ProductId = product.Id, ProductCode = product.Code,
-            ProductName = product.Name, Quantity = 10m, UnitPrice = 12.5m
+            ProductName = product.Name, Quantity = 10L, UnitPrice = 12.5m
         };
 
         await using var context = CreateDbContext(tenantId);

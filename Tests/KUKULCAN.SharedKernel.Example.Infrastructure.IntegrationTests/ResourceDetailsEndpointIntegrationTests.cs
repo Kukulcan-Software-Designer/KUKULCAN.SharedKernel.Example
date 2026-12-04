@@ -156,7 +156,7 @@ public sealed class ResourceDetailsEndpointIntegrationTests : ExampleDatabaseTes
             Assert.That(payload.GetProperty("productId").GetGuid(), Is.EqualTo(seeded.ProductId));
             Assert.That(payload.GetProperty("productCode").GetString(), Is.EqualTo(seeded.ProductCode));
             Assert.That(payload.GetProperty("productName").GetString(), Is.EqualTo("Integration test product"));
-            Assert.That(payload.GetProperty("quantity").GetDecimal(), Is.EqualTo(125.5m));
+            Assert.That(payload.GetProperty("quantity").GetInt64(), Is.EqualTo(125L));
             Assert.That(payload.EnumerateObject().Select(property => property.Name),
                 Is.EquivalentTo(new[]
                 {

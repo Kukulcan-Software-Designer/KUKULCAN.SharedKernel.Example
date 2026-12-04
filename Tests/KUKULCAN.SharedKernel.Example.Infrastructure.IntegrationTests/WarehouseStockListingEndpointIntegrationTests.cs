@@ -91,12 +91,12 @@ public sealed class WarehouseStockListingEndpointIntegrationTests : ExampleDatab
                 new WarehouseStock
                 {
                     Id = Guid.NewGuid(), TenantId = tenantId, WarehouseId = warehouseId,
-                    ProductId = internalMatchProduct.Id, Quantity = 10m
+                    ProductId = internalMatchProduct.Id, Quantity = 10L
                 },
                 new WarehouseStock
                 {
                     Id = Guid.NewGuid(), TenantId = tenantId, WarehouseId = warehouseId,
-                    ProductId = nonMatchProduct.Id, Quantity = 10m
+                    ProductId = nonMatchProduct.Id, Quantity = 10L
                 });
             await context.SaveChangesAsync();
         }
@@ -155,12 +155,12 @@ public sealed class WarehouseStockListingEndpointIntegrationTests : ExampleDatab
                 new WarehouseStock
                 {
                     Id = Guid.NewGuid(), TenantId = tenantId, WarehouseId = warehouseId,
-                    ProductId = codeOnlyProduct.Id, Quantity = 10m
+                    ProductId = codeOnlyProduct.Id, Quantity = 10L
                 },
                 new WarehouseStock
                 {
                     Id = Guid.NewGuid(), TenantId = tenantId, WarehouseId = warehouseId,
-                    ProductId = nameOnlyProduct.Id, Quantity = 10m
+                    ProductId = nameOnlyProduct.Id, Quantity = 10L
                 });
             await context.SaveChangesAsync();
         }
@@ -216,7 +216,7 @@ public sealed class WarehouseStockListingEndpointIntegrationTests : ExampleDatab
                     TenantId = tenantId,
                     WarehouseId = secondWarehouse.Id,
                     ProductId = productId,
-                    Quantity = 10m
+                    Quantity = 10L
                 },
                 new WarehouseStock
                 {
@@ -224,7 +224,7 @@ public sealed class WarehouseStockListingEndpointIntegrationTests : ExampleDatab
                     TenantId = tenantId,
                     WarehouseId = secondWarehouse.Id,
                     ProductId = otherProductId,
-                    Quantity = 10m
+                    Quantity = 10L
                 });
             await context.SaveChangesAsync();
             warehouseId = secondWarehouse.Id;
@@ -264,10 +264,10 @@ public sealed class WarehouseStockListingEndpointIntegrationTests : ExampleDatab
                     .SingleAsync();
                 stock.Quantity = productCode switch
                 {
-                    "ÁB-100" => 5m,
-                    "AB-200" => 10m,
-                    "ZZ-AB-300" => 20m,
-                    "XY-400" => 25m,
+                    "ÁB-100" => 5L,
+                    "AB-200" => 10L,
+                    "ZZ-AB-300" => 20L,
+                    "XY-400" => 25L,
                     _ => stock.Quantity
                 };
             }
@@ -287,7 +287,7 @@ public sealed class WarehouseStockListingEndpointIntegrationTests : ExampleDatab
                 TenantId = tenantId,
                 WarehouseId = warehouseId,
                 ProductId = inRangeProduct.Id,
-                Quantity = 15m
+                Quantity = 15L
             });
             await context.SaveChangesAsync();
         }
@@ -299,8 +299,8 @@ public sealed class WarehouseStockListingEndpointIntegrationTests : ExampleDatab
 
         Assert.That(response.StatusCode, Is.EqualTo(System.Net.HttpStatusCode.OK));
         var items = await ReadItemsAsync(response);
-        Assert.That(items.Select(item => item.GetProperty("quantity").GetDecimal()),
-            Is.EquivalentTo(new[] { 10m, 15m, 20m }));
+        Assert.That(items.Select(item => item.GetProperty("quantity").GetInt64()),
+            Is.EquivalentTo(new[] { 10L, 15L, 20L }));
     }
 
     [Test]
@@ -356,7 +356,7 @@ public sealed class WarehouseStockListingEndpointIntegrationTests : ExampleDatab
             Assert.That(items.All(item => item.GetProperty("warehouseId").GetGuid() == warehouseId), Is.True);
             Assert.That(items.Select(item => item.GetProperty("productCode").GetString()),
                 Is.EquivalentTo(new[] { "ÁB-100", "AB-200" }));
-            Assert.That(items.All(item => item.GetProperty("quantity").GetDecimal() == 10m), Is.True);
+            Assert.That(items.All(item => item.GetProperty("quantity").GetInt64() == 10L), Is.True);
         });
     }
 
@@ -395,7 +395,7 @@ public sealed class WarehouseStockListingEndpointIntegrationTests : ExampleDatab
         {
             warehouseId,
             productId,
-            quantity = 12.375m,
+            quantity = 12L,
             tenantId = forgedTenantId,
             productCode = "FORGED-CODE",
             productName = "Forged product name",
@@ -415,7 +415,7 @@ public sealed class WarehouseStockListingEndpointIntegrationTests : ExampleDatab
             Assert.That(payload.GetProperty("productId").GetGuid(), Is.EqualTo(productId));
             Assert.That(payload.GetProperty("productCode").GetString(), Is.EqualTo("POST-STOCK-001"));
             Assert.That(payload.GetProperty("productName").GetString(), Is.EqualTo("New stock product"));
-            Assert.That(payload.GetProperty("quantity").GetDecimal(), Is.EqualTo(12.375m));
+            Assert.That(payload.GetProperty("quantity").GetInt64(), Is.EqualTo(12L));
             Assert.That(payload.TryGetProperty("tenantId", out _), Is.False);
             Assert.That(payload.TryGetProperty("isDeleted", out _), Is.False);
             Assert.That(payload.TryGetProperty("deletedOn", out _), Is.False);
@@ -455,7 +455,7 @@ public sealed class WarehouseStockListingEndpointIntegrationTests : ExampleDatab
         {
             warehouseId,
             productId,
-            quantity = 5m
+            quantity = 5L
         });
 
         Assert.That(response.StatusCode, Is.EqualTo(System.Net.HttpStatusCode.Conflict));
@@ -467,6 +467,84 @@ public sealed class WarehouseStockListingEndpointIntegrationTests : ExampleDatab
             stockCountAfter,
             Is.EqualTo(stockCountBefore),
             "A duplicate WarehouseStock request must not persist an additional stock record.");
+    }
+
+
+    [TestCase("minQuantity", "12.0")]
+    [TestCase("minQuantity", "12.5")]
+    [TestCase("maxQuantity", "12.0")]
+    [TestCase("maxQuantity", "12.5")]
+    public async Task GetWarehouseStocks_WithDecimalQuantityFilter_ReturnsBadRequest(
+        string filterName, string filterValue)
+    {
+        var tenantId = Guid.NewGuid();
+        await SeedWarehouseStocksAsync(tenantId);
+
+        await using var factory = new WarehouseStockListingTestApplicationFactory(
+            ConnectionString, ProviderName, tenantId);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+        using var response = await client.GetAsync(
+            $"/api/example/warehouse-stocks?{filterName}={Uri.EscapeDataString(filterValue)}");
+
+        Assert.That(response.StatusCode, Is.EqualTo(System.Net.HttpStatusCode.BadRequest),
+            $"{filterName} must reject decimal notation '{filterValue}'.");
+    }
+
+
+    [TestCase("12.0")]
+    [TestCase("12.5")]
+    public async Task PostWarehouseStocks_WithDecimalJsonQuantity_ReturnsBadRequestAndDoesNotPersistStock(
+        string quantityJson)
+    {
+        var tenantId = Guid.NewGuid();
+        await SeedWarehouseStocksAsync(tenantId);
+
+        Guid warehouseId;
+        int stockCountBefore;
+        var productId = Guid.NewGuid();
+        await using (var seedContext = CreateDbContext(tenantId))
+        {
+            warehouseId = await seedContext.Warehouses
+                .Where(warehouse => warehouse.TenantId == tenantId)
+                .Select(warehouse => warehouse.Id)
+                .SingleAsync();
+            stockCountBefore = await seedContext.WarehouseStocks
+                .CountAsync(stock => stock.TenantId == tenantId);
+            seedContext.Products.Add(new Product
+            {
+                Id = productId,
+                TenantId = tenantId,
+                Code = $"D16-{Guid.NewGuid():N}"[..20],
+                Name = "D16 stock quantity contract product"
+            });
+            await seedContext.SaveChangesAsync();
+        }
+
+        await using var factory = new WarehouseStockListingTestApplicationFactory(
+            ConnectionString, ProviderName, tenantId);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+        var json = "{\"warehouseId\":\"" + warehouseId
+            + "\",\"productId\":\"" + productId
+            + "\",\"quantity\":" + quantityJson + "}";
+
+        using var response = await client.PostAsync(
+            "/api/example/warehouse-stocks",
+            new StringContent(json, Encoding.UTF8, "application/json"));
+
+        await using var verificationContext = CreateDbContext(tenantId);
+        var stockCountAfter = await verificationContext.WarehouseStocks
+            .CountAsync(stock => stock.TenantId == tenantId);
+        var persistedForProduct = await verificationContext.WarehouseStocks
+            .AnyAsync(stock => stock.TenantId == tenantId && stock.ProductId == productId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(System.Net.HttpStatusCode.BadRequest),
+                $"Stock quantity {quantityJson} must be rejected.");
+            Assert.That(stockCountAfter, Is.EqualTo(stockCountBefore));
+            Assert.That(persistedForProduct, Is.False,
+                "A rejected decimal quantity must not persist a WarehouseStock record.");
+        });
     }
 
     private async Task SeedWarehouseStocksAsync(Guid tenantId)
@@ -516,7 +594,7 @@ public sealed class WarehouseStockListingEndpointIntegrationTests : ExampleDatab
             TenantId = tenantId,
             WarehouseId = warehouseId,
             ProductId = product.Id,
-            Quantity = 10m
+            Quantity = 10L
         }));
         await context.SaveChangesAsync();
     }

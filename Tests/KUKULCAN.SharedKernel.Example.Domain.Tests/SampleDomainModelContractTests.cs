@@ -123,15 +123,21 @@ public sealed class SampleDomainModelContractTests
 
     [TestCase("InvoiceLine", "UnitPrice")]
     [TestCase("ProdInvoiceLine", "UnitPrice")]
+    public void MonetaryProperties_UseDecimalType(string entityName, string propertyName)
+    {
+        var property = RequireEntity(entityName).GetProperty(propertyName);
+        Assert.That(property?.PropertyType, Is.EqualTo(typeof(decimal)),
+            $"'{entityName}.{propertyName}' must remain decimal to avoid floating-point rounding errors.");
+    }
+
     [TestCase("InvoiceLine", "Quantity")]
     [TestCase("ProdInvoiceLine", "Quantity")]
     [TestCase("WarehouseStock", "Quantity")]
-    public void MonetaryAndQuantityProperties_UseDecimalPrecision(string entityName, string propertyName)
+    public void QuantityProperties_UseLongType(string entityName, string propertyName)
     {
         var property = RequireEntity(entityName).GetProperty(propertyName);
-
-        Assert.That(property?.PropertyType, Is.EqualTo(typeof(decimal)),
-            $"'{entityName}.{propertyName}' must be decimal to avoid floating-point rounding errors.");
+        Assert.That(property?.PropertyType, Is.EqualTo(typeof(long)),
+            $"'{entityName}.{propertyName}' must use Int64 for the integer quantity contract.");
     }
 
     private static Assembly DomainAssembly

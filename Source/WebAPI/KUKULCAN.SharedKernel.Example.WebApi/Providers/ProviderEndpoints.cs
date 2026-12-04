@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.Text;
 using KUKULCAN.SharedKernel.Database.Abstractions;
+using KUKULCAN.SharedKernel.Example.Domain.Entities;
 using KUKULCAN.SharedKernel.Example.Infrastructure.Persistence;
 using KUKULCAN.SharedKernel.Example.WebApi.Pagination;
+using KUKULCAN.SharedKernel.Example.WebApi.Concurrency;
 using Microsoft.EntityFrameworkCore;
 using HttpResults = Microsoft.AspNetCore.Http.Results;
 
@@ -51,44 +53,97 @@ public static class ProviderEndpoints
             .Produces(StatusCodes.Status403Forbidden)
             .Produces(StatusCodes.Status404NotFound);
 
+        endpoints.MapPost("/api/example/providers", CreateProviderAsync)
+            .WithName("CreateProvider")
+            .WithTags("Providers")
+            .Produces<ProviderListItemResponse>(StatusCodes.Status201Created)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status403Forbidden);
+
+        endpoints.MapPut("/api/example/providers/{id}", UpdateProviderAsync)
+            .WithName("UpdateProvider")
+            .WithTags("Providers")
+            .Produces<ProviderListItemResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status409Conflict);
+
         return endpoints;
+    }
+
+    private static async Task<IResult> CreateProviderAsync(
+        ProviderCreateRequest request,
+        [Microsoft.AspNetCore.Mvc.FromServices] ExampleDbContext context,
+        ITenantContext tenantContext,
+        CancellationToken cancellationToken)
+    {
+        string name = request.Name?.Trim() ?? string.Empty;
+        string? city = string.IsNullOrWhiteSpace(request.City) ? null : request.City.Trim();
+        string? state = string.IsNullOrWhiteSpace(request.State) ? null : request.State.Trim();
+        string? postalCode = string.IsNullOrWhiteSpace(request.PostalCode) ? null : request.PostalCode.Trim();
+
+        var validationErrors = new Dictionary<string, string[]>();
+        if (name.Length == 0)
+            validationErrors[nameof(request.Name)] = ["Name is required."];
+        else if (name.Length > 200)
+            validationErrors[nameof(request.Name)] = ["Name must not exceed 200 characters."];
+        if (city?.Length > 120)
+            validationErrors[nameof(request.City)] = ["City must not exceed 120 characters."];
+        if (state?.Length > 120)
+            validationErrors[nameof(request.State)] = ["State must not exceed 120 characters."];
+        if (postalCode?.Length > 32)
+            validationErrors[nameof(request.PostalCode)] = ["PostalCode must not exceed 32 characters."];
+
+        if (validationErrors.Count > 0)
+            return HttpResults.ValidationProblem(validationErrors);
+        if (tenantContext.TenantId == Guid.Empty)
+            return HttpResults.Forbid();
+
+        var entity = new Provider
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantContext.TenantId,
+            Name = name,
+            City = city,
+            State = state,
+            PostalCode = postalCode,
+            IsDeleted = false,
+            DeletedOn = null
+        };
+
+        context.Providers.Add(entity);
+        await context.SaveChangesAsync(cancellationToken);
+
+        var response = new ProviderListItemResponse(
+            entity.Id, entity.Name, entity.City, entity.State, entity.PostalCode, entity.IsDeleted);
+        return HttpResults.Created($"/api/example/providers/{entity.Id}", response);
     }
 
     private static async Task<IResult> GetProviderByIdAsync(string id,
         [Microsoft.AspNetCore.Mvc.FromServices] ExampleDbContext context, ITenantContext tenantContext,
+        HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         if (!Guid.TryParse(id, out Guid parsedId))
-        {
-            return HttpResults.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Invalid route parameter",
-                detail: "The identifier must be a valid GUID.");
-        }
+            return HttpResults.Problem(statusCode: StatusCodes.Status400BadRequest,
+                title: "Invalid route parameter", detail: "The identifier must be a valid GUID.");
 
         if (tenantContext.TenantId == Guid.Empty)
-        {
             return HttpResults.Forbid();
-        }
 
-        ProviderListItemResponse? provider = await context.Providers
+        Provider? provider = await context.Providers
             .AsNoTracking()
-            .Where(entity =>
+            .SingleOrDefaultAsync(entity =>
                 entity.Id == parsedId
-                && entity.TenantId == tenantContext.TenantId
-                && !entity.IsDeleted)
-            .Select(entity => new ProviderListItemResponse(
-                entity.Id,
-                entity.Name,
-                entity.City,
-                entity.State,
-                entity.PostalCode,
-                entity.IsDeleted))
-            .SingleOrDefaultAsync(cancellationToken);
+                && entity.TenantId == tenantContext.TenantId && !entity.IsDeleted,
+                cancellationToken);
 
-        return provider is null
-            ? HttpResults.NotFound()
-            : HttpResults.Ok(provider);
+        if (provider is null)
+            return HttpResults.NotFound();
+
+        httpContext.Response.Headers["ETag"] = EntityVersionEtag.Format(provider.Version);
+        return HttpResults.Ok(new ProviderListItemResponse(provider.Id, provider.Name, provider.City, provider.State, provider.PostalCode, provider.IsDeleted));
     }
 
     private static string NormalizeSearchText(string value)
@@ -241,7 +296,80 @@ public static class ProviderEndpoints
         return HttpResults.Ok(new ProviderPagedResponse<ProviderListItemResponse>(items, requestedPage,
             requestedPageSize, totalCount, totalPages));
     }
+    private static async Task<IResult> UpdateProviderAsync(
+        string id,
+        ProviderCreateRequest request,
+        HttpRequest httpRequest,
+        HttpContext httpContext,
+        [Microsoft.AspNetCore.Mvc.FromServices] ExampleDbContext context,
+        ITenantContext tenantContext,
+        CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(id, out Guid parsedId))
+            return HttpResults.Problem(statusCode: StatusCodes.Status400BadRequest,
+                title: "Invalid route parameter", detail: "The identifier must be a valid GUID.");
+
+        string name = request.Name?.Trim() ?? string.Empty;
+        string? city = string.IsNullOrWhiteSpace(request.City) ? null : request.City.Trim();
+        string? state = string.IsNullOrWhiteSpace(request.State) ? null : request.State.Trim();
+        string? postalCode = string.IsNullOrWhiteSpace(request.PostalCode) ? null : request.PostalCode.Trim();
+
+        var validationErrors = new Dictionary<string, string[]>();
+        if (name.Length == 0)
+            validationErrors[nameof(request.Name)] = ["Name is required."];
+        else if (name.Length > 200)
+            validationErrors[nameof(request.Name)] = ["Name must not exceed 200 characters."];
+        if (city?.Length > 120)
+            validationErrors[nameof(request.City)] = ["City must not exceed 120 characters."];
+        if (state?.Length > 120)
+            validationErrors[nameof(request.State)] = ["State must not exceed 120 characters."];
+        if (postalCode?.Length > 32)
+            validationErrors[nameof(request.PostalCode)] = ["PostalCode must not exceed 32 characters."];
+        if (validationErrors.Count > 0)
+            return HttpResults.ValidationProblem(validationErrors);
+        if (tenantContext.TenantId == Guid.Empty)
+            return HttpResults.Forbid();
+
+        Provider? entity = await context.Providers.AsNoTracking().SingleOrDefaultAsync(provider =>
+            provider.Id == parsedId && provider.TenantId == tenantContext.TenantId && !provider.IsDeleted,
+            cancellationToken);
+        if (entity is null)
+            return HttpResults.NotFound();
+
+        string ifMatch = httpRequest.Headers["If-Match"].ToString();
+        int expectedVersion = entity.Version;
+        if (!string.IsNullOrWhiteSpace(ifMatch)
+            && !EntityVersionEtag.TryParseStrong(ifMatch, out expectedVersion))
+            return HttpResults.Problem(statusCode: StatusCodes.Status400BadRequest,
+                title: "Invalid If-Match header",
+                detail: "If-Match must contain one strong ETag with a positive integer version.");
+
+        int updated = await context.Providers
+            .Where(provider => provider.Id == parsedId && provider.TenantId == tenantContext.TenantId && !provider.IsDeleted && provider.Version == expectedVersion)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(provider => provider.Name, name)
+                .SetProperty(provider => provider.City, city)
+                .SetProperty(provider => provider.State, state)
+                .SetProperty(provider => provider.PostalCode, postalCode)
+                .SetProperty(provider => provider.Version, provider => provider.Version + 1),
+                cancellationToken);
+
+        if (updated == 0)
+        {
+            bool stillExists = await context.Providers.AnyAsync(provider =>
+                provider.Id == parsedId && provider.TenantId == tenantContext.TenantId && !provider.IsDeleted,
+                cancellationToken);
+            return stillExists ? HttpResults.Conflict() : HttpResults.NotFound();
+        }
+
+        httpContext.Response.Headers["ETag"] = EntityVersionEtag.Format(expectedVersion + 1);
+        return HttpResults.Ok(new ProviderListItemResponse(entity.Id, name, city, state, postalCode, entity.IsDeleted));
+    }
+
 }
+
+/// <summary>Represents provider creation request data.</summary>
+public sealed record ProviderCreateRequest(string? Name, string? City, string? State, string? PostalCode);
 
 /// <summary>Represents provider list item response data.</summary>
 /// <param name="Id">The id value.</param>

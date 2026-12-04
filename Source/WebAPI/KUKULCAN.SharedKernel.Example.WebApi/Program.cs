@@ -55,7 +55,34 @@ if (!string.IsNullOrWhiteSpace(bootstrapPassword)
         "Administrator bootstrap requires database configuration, a non-empty default tenant, and Kukulcan:Auth:Administrator:Email. Supply the bootstrap password through a secure secret source.");
 }
 
-builder.Services.AddOpenApi();
+builder.Services.AddProblemDetails(options =>
+{
+    options.CustomizeProblemDetails = context =>
+    {
+        if (context.ProblemDetails.Status == StatusCodes.Status500InternalServerError)
+        {
+            context.ProblemDetails.Title = "An unexpected error occurred.";
+            context.ProblemDetails.Detail = "The request could not be completed.";
+        }
+    };
+});
+builder.Services.AddOpenApi(options =>
+{
+    options.AddSchemaTransformer((schema, context, _) =>
+    {
+        if ((context.JsonTypeInfo.Type == typeof(InvoiceCreateRequest)
+                || context.JsonTypeInfo.Type == typeof(ProdInvoiceCreateRequest))
+            && schema is Microsoft.OpenApi.OpenApiSchema requestSchema
+            && requestSchema.Properties is { } properties
+            && properties.TryGetValue("issuedAt", out var issuedAtSchema)
+            && issuedAtSchema is Microsoft.OpenApi.OpenApiSchema concreteIssuedAtSchema)
+        {
+            concreteIssuedAtSchema.Format = "date-time";
+        }
+
+        return Task.CompletedTask;
+    });
+});
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddTransient<I18nServiceTokenHandler>();
 builder.Services.AddHttpClient("KukulcanI18N", client =>
@@ -164,6 +191,28 @@ builder.Services.AddAuthorization(options =>
 });
 
 var app = builder.Build();
+
+app.UseExceptionHandler(exceptionHandlerApp =>
+{
+    exceptionHandlerApp.Run(async context =>
+    {
+        var exception = context.Features
+            .Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
+        var statusCode = exception is BadHttpRequestException badRequest
+            ? badRequest.StatusCode
+            : StatusCodes.Status500InternalServerError;
+
+        await Results.Problem(
+            statusCode: statusCode,
+            title: statusCode == StatusCodes.Status500InternalServerError
+                ? "An unexpected error occurred."
+                : "Bad Request",
+            detail: statusCode == StatusCodes.Status500InternalServerError
+                ? "The request could not be completed."
+                : "The request was invalid.")
+            .ExecuteAsync(context);
+    });
+});
 
 if (app.Environment.IsDevelopment())
 {

@@ -1,10 +1,12 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using KUKULCAN.SharedKernel.Abstractions;
 using KUKULCAN.SharedKernel.Database.Abstractions;
 using KUKULCAN.SharedKernel.Example.Domain.Entities;
 using KUKULCAN.SharedKernel.Example.Infrastructure.Persistence;
 using KUKULCAN.SharedKernel.Example.WebApi.Pagination;
+using KUKULCAN.SharedKernel.Example.WebApi.Persistence;
 using Microsoft.EntityFrameworkCore;
 using HttpResults = Microsoft.AspNetCore.Http.Results;
 
@@ -13,6 +15,8 @@ namespace KUKULCAN.SharedKernel.Example.WebApi.Invoices;
 /// <summary>Provides route mappings for the invoice API.</summary>
 public static class InvoiceEndpoints
 {
+    private const decimal MaximumUnitPrice = 999_999_999_999_999.999m;
+
     private static readonly HashSet<string> AllowedQueryParameters = new(StringComparer.OrdinalIgnoreCase)
     {
         "clientId",
@@ -53,7 +57,194 @@ public static class InvoiceEndpoints
             .Produces(StatusCodes.Status403Forbidden)
             .Produces(StatusCodes.Status404NotFound);
 
+        endpoints.MapPost("/api/example/invoices", CreateInvoiceAsync)
+            .WithName("CreateInvoice")
+            .WithTags("Invoices")
+            .Produces<InvoiceDetailsResponse>(StatusCodes.Status201Created)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
         return endpoints;
+    }
+
+    private static async Task<IResult> CreateInvoiceAsync(
+        InvoiceCreateRequest request,
+        [Microsoft.AspNetCore.Mvc.FromServices] ExampleDbContext context,
+        ITenantContext tenantContext,
+        IClock clock,
+        CancellationToken cancellationToken)
+    {
+        if (request.Lines is null || request.Lines.Count == 0)
+        {
+            return HttpResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(InvoiceCreateRequest.Lines)] = ["An invoice must contain at least one line."]
+            });
+        }
+
+        if (request.Lines.Any(line =>
+                line.Quantity <= 0))
+        {
+            return HttpResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(InvoiceLineCreateRequest.Quantity)] = ["Quantity must be a positive whole number."]
+            });
+        }
+
+        if (request.Lines.Any(line => line.UnitPrice <= 0m))
+        {
+            return HttpResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(InvoiceLineCreateRequest.UnitPrice)] = ["UnitPrice must be greater than zero."]
+            });
+        }
+
+        if (request.Lines.Any(line =>
+                line.UnitPrice != decimal.Round(line.UnitPrice, 3) || line.UnitPrice > MaximumUnitPrice))
+        {
+            return HttpResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(InvoiceLineCreateRequest.UnitPrice)] =
+                    ["UnitPrice must fit decimal(18,3) without rounding or truncation."]
+            });
+        }
+
+        if (request.Lines.Any(line => line.LineNumber <= 0))
+        {
+            return HttpResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(InvoiceLineCreateRequest.LineNumber)] = ["LineNumber must be greater than zero."]
+            });
+        }
+
+        if (!TryParseExplicitDateTimeOffset(request.IssuedAt, out DateTimeOffset parsedIssuedAt))
+        {
+            return HttpResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(InvoiceCreateRequest.IssuedAt)] = ["IssuedAt must be an ISO 8601 instant with an explicit UTC offset."]
+            });
+        }
+
+        DateTimeOffset issuedAtUtc = parsedIssuedAt.ToUniversalTime();
+        if (DateOnly.FromDateTime(issuedAtUtc.UtcDateTime)
+            != DateOnly.FromDateTime(clock.UtcNow.UtcDateTime))
+        {
+            return HttpResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(InvoiceCreateRequest.IssuedAt)] = ["IssuedAt must belong to the current UTC calendar day."]
+            });
+        }
+
+        if (tenantContext.TenantId == Guid.Empty)
+        {
+            return HttpResults.Forbid();
+        }
+
+        Client? client = await context.Clients
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                entity =>
+                    entity.Id == request.ClientId
+                    && entity.TenantId == tenantContext.TenantId
+                    && !entity.IsDeleted,
+                cancellationToken);
+
+        if (client is null)
+        {
+            return HttpResults.NotFound();
+        }
+
+        Guid[] productIds = request.Lines
+            .Select(line => line.ProductId)
+            .Distinct()
+            .ToArray();
+
+        Dictionary<Guid, Product> products = await context.Products
+            .AsNoTracking()
+            .Where(product =>
+                product.TenantId == tenantContext.TenantId
+                && productIds.Contains(product.Id)
+                && !product.IsDeleted)
+            .ToDictionaryAsync(product => product.Id, cancellationToken);
+
+        if (products.Count != productIds.Length)
+        {
+            return HttpResults.NotFound();
+        }
+
+        var invoice = new Invoice
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantContext.TenantId,
+            ClientId = client.Id,
+            InvoiceNumber = request.InvoiceNumber,
+            IssuedAt = issuedAtUtc,
+            ClientName = client.Name
+        };
+
+        invoice.Lines = request.Lines
+            .Select(line =>
+            {
+                Product product = products[line.ProductId];
+
+                return new InvoiceLine
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = invoice.TenantId,
+                    InvoiceId = invoice.Id,
+                    Invoice = invoice,
+                    LineNumber = line.LineNumber,
+                    ProductId = product.Id,
+                    ProductCode = product.Code,
+                    ProductName = product.Name,
+                    Quantity = line.Quantity,
+                    UnitPrice = line.UnitPrice
+                };
+            })
+            .ToList();
+
+        context.Invoices.Add(invoice);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (
+            DocumentLineConstraintException.IsViolationOf(exception, "IX_InvoiceLines_TenantId_InvoiceId_LineNumber"))
+        {
+            return HttpResults.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "Duplicate invoice line number.",
+                detail: "Invoice line numbers must be unique within the invoice.");
+        }
+
+        InvoiceLineResponse[] lines =
+        [
+            .. invoice.Lines
+                .OrderBy(line => line.LineNumber)
+                .ThenBy(line => line.Id)
+                .Select(line => new InvoiceLineResponse(
+                    line.Id,
+                    line.LineNumber,
+                    line.ProductId,
+                    line.ProductCode,
+                    line.ProductName,
+                    line.Quantity,
+                    line.UnitPrice))
+        ];
+
+        var response = new InvoiceDetailsResponse(
+            invoice.Id,
+            invoice.InvoiceNumber,
+            invoice.IssuedAt,
+            invoice.ClientId,
+            invoice.ClientName,
+            lines);
+
+        return HttpResults.Created(
+            $"/api/example/invoices/{invoice.Id}",
+            response);
     }
 
     private static async Task<IResult> GetInvoiceByIdAsync(string id,
@@ -290,13 +481,18 @@ public static class InvoiceEndpoints
             totalPages));
     }
 
-    private static bool TryParseExplicitDateTimeOffset(string value, out DateTimeOffset result)
+    private static bool TryParseExplicitDateTimeOffset(string? value, out DateTimeOffset result)
     {
+        result = default;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
         string trimmed = value.Trim();
         bool hasExplicitOffset = trimmed.EndsWith("Z", StringComparison.OrdinalIgnoreCase)
             || Regex.IsMatch(trimmed, @"[+-]\d{2}:\d{2}$", RegexOptions.CultureInvariant);
 
-        result = default;
         return hasExplicitOffset
             && DateTimeOffset.TryParse(
                 trimmed,
@@ -322,6 +518,20 @@ public static class InvoiceEndpoints
             .ToUpperInvariant();
     }
 }
+
+/// <summary>Represents invoice creation request data.</summary>
+public sealed record InvoiceCreateRequest(
+    Guid ClientId,
+    string InvoiceNumber,
+    string IssuedAt,
+    IReadOnlyList<InvoiceLineCreateRequest> Lines);
+
+/// <summary>Represents an invoice line creation request.</summary>
+public sealed record InvoiceLineCreateRequest(
+    int LineNumber,
+    Guid ProductId,
+    long Quantity,
+    decimal UnitPrice);
 
 /// <summary>Represents invoice list item response data.</summary>
 /// <param name="Id">The id value.</param>
@@ -351,7 +561,7 @@ public sealed record InvoiceDetailsResponse(Guid Id, string InvoiceNumber, DateT
 /// <param name="Quantity">The quantity value.</param>
 /// <param name="UnitPrice">The unit price value.</param>
 public sealed record InvoiceLineResponse(Guid Id, int LineNumber, Guid ProductId, string ProductCode, string ProductName,
-    decimal Quantity, decimal UnitPrice);
+    long Quantity, decimal UnitPrice);
 
 /// <summary>Represents invoice paged response data.</summary>
 /// <param name="Items">The items value.</param>

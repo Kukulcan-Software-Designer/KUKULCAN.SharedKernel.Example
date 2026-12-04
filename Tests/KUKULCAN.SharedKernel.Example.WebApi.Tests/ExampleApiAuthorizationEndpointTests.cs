@@ -31,21 +31,30 @@ public sealed class ExampleApiAuthorizationEndpointTests
         {
             ("api/example/clients", "GET"),
             ("api/example/clients/{id}", "GET"),
+            ("api/example/clients", "POST"),
+            ("api/example/clients/{id}", "PUT"),
             ("api/example/providers", "GET"),
+            ("api/example/providers", "POST"),
+            ("api/example/providers/{id}", "PUT"),
             ("api/example/providers/{id}", "GET"),
             ("api/example/products", "GET"),
             ("api/example/products/{id}", "GET"),
             ("api/example/products", "POST"),
+            ("api/example/products/{id}", "PUT"),
             ("api/example/warehouses", "GET"),
             ("api/example/warehouses/{id}", "GET"),
             ("api/example/warehouses", "POST"),
+            ("api/example/warehouses/{id}", "PUT"),
             ("api/example/warehouse-stocks", "GET"),
             ("api/example/warehouse-stocks/{id}", "GET"),
             ("api/example/warehouse-stocks", "POST"),
+            ("api/example/warehouse-stocks/{id}", "PUT"),
             ("api/example/invoices", "GET"),
             ("api/example/invoices/{id}", "GET"),
+            ("api/example/invoices", "POST"),
             ("api/example/prod-invoices", "GET"),
-            ("api/example/prod-invoices/{id}", "GET")
+            ("api/example/prod-invoices/{id}", "GET"),
+            ("api/example/prod-invoices", "POST")
         };
 
         var routeEndpoints = endpointDataSource.Endpoints
@@ -100,6 +109,10 @@ public sealed class ExampleApiAuthorizationEndpointTests
         };
         var allowedOperations = new HashSet<(string Route, string Method)>
         {
+            ("api/example/clients", "POST"),
+            ("api/example/clients/{id}", "PUT"),
+            ("api/example/providers", "POST"),
+            ("api/example/providers/{id}", "PUT"),
             ("api/example/clients", "GET"),
             ("api/example/clients/{id}", "GET"),
             ("api/example/providers", "GET"),
@@ -107,16 +120,21 @@ public sealed class ExampleApiAuthorizationEndpointTests
             ("api/example/products", "GET"),
             ("api/example/products/{id}", "GET"),
             ("api/example/products", "POST"),
+            ("api/example/products/{id}", "PUT"),
             ("api/example/warehouses", "GET"),
             ("api/example/warehouses/{id}", "GET"),
             ("api/example/warehouses", "POST"),
+            ("api/example/warehouses/{id}", "PUT"),
             ("api/example/warehouse-stocks", "GET"),
             ("api/example/warehouse-stocks/{id}", "GET"),
             ("api/example/warehouse-stocks", "POST"),
+            ("api/example/warehouse-stocks/{id}", "PUT"),
             ("api/example/invoices", "GET"),
             ("api/example/invoices/{id}", "GET"),
+            ("api/example/invoices", "POST"),
             ("api/example/prod-invoices", "GET"),
-            ("api/example/prod-invoices/{id}", "GET")
+            ("api/example/prod-invoices/{id}", "GET"),
+            ("api/example/prod-invoices", "POST")
         };
 
         var actualOperations = endpointDataSource.Endpoints
@@ -145,7 +163,7 @@ public sealed class ExampleApiAuthorizationEndpointTests
         Assert.That(
             unexpectedOperations,
             Is.Empty,
-            "The commercial API must not expose operations outside the documented GET and POST contract (including PUT or DELETE).");
+            "The commercial API must not expose operations outside the documented contract (including DELETE).");
     }
 
     [Test]

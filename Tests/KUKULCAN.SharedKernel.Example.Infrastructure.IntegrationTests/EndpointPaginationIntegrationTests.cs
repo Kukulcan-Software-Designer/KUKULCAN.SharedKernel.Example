@@ -353,7 +353,7 @@ public sealed class EndpointPaginationIntegrationTests : ExampleDatabaseTestFixt
             TenantId = tenantId,
             WarehouseId = existingWarehouse.Id,
             ProductId = product.Id,
-            Quantity = 20m + index
+            Quantity = 20L + index
         }));
 
         await context.SaveChangesAsync();
@@ -461,7 +461,7 @@ public sealed class EndpointPaginationIntegrationTests : ExampleDatabaseTestFixt
             TenantId = tenantId,
             WarehouseId = existingWarehouseId,
             ProductId = product.Id,
-            Quantity = 1m
+            Quantity = 1L
         }));
         context.Invoices.AddRange(invoices);
         context.ProdInvoices.AddRange(prodInvoices);
