@@ -102,11 +102,11 @@ public sealed class MySqlBusinessSearchIntegrationTests
                 matchingClient, otherClient, codeProduct, nameProduct, codeWarehouse, nameWarehouse,
                 new WarehouseStock
                 {
-                    Id = Guid.NewGuid(), TenantId = tenantA, Warehouse = codeWarehouse, Product = codeProduct, Quantity = 10m
+                    Id = Guid.NewGuid(), TenantId = tenantA, Warehouse = codeWarehouse, Product = codeProduct, Quantity = 10L
                 },
                 new WarehouseStock
                 {
-                    Id = Guid.NewGuid(), TenantId = tenantA, Warehouse = nameWarehouse, Product = nameProduct, Quantity = 20m
+                    Id = Guid.NewGuid(), TenantId = tenantA, Warehouse = nameWarehouse, Product = nameProduct, Quantity = 20L
                 },
                 inRangeInvoice, atEndInvoice);
             await seed.SaveChangesAsync(cancellationToken);
@@ -119,7 +119,7 @@ public sealed class MySqlBusinessSearchIntegrationTests
                 new WarehouseStock
                 {
                     Id = Guid.NewGuid(), TenantId = tenantB, Warehouse = otherTenantWarehouse,
-                    Product = otherProduct, Quantity = 30m
+                    Product = otherProduct, Quantity = 30L
                 },
                 otherTenantInvoice);
             await otherTenantSeed.SaveChangesAsync(cancellationToken);

@@ -407,14 +407,14 @@ public sealed class ExampleDatabaseMigrationIntegrationTests
         await context.Database.ExecuteSqlInterpolatedAsync(
             $"""
                 INSERT INTO "Example"."WarehouseStocks" ("Id", "TenantId", "WarehouseId", "ProductId", "Quantity")
-                VALUES ({Guid.NewGuid()}, {tenantId}, {stockWarehouseId}, {stockProductId}, {1m})
+                VALUES ({Guid.NewGuid()}, {tenantId}, {stockWarehouseId}, {stockProductId}, {1L})
                 """);
 
         var duplicateStockException = await Assert.ThrowsAsync<PostgresException>(async () =>
             await context.Database.ExecuteSqlInterpolatedAsync(
                 $"""
                     INSERT INTO "Example"."WarehouseStocks" ("Id", "TenantId", "WarehouseId", "ProductId", "Quantity")
-                    VALUES ({Guid.NewGuid()}, {tenantId}, {stockWarehouseId}, {stockProductId}, {2m})
+                    VALUES ({Guid.NewGuid()}, {tenantId}, {stockWarehouseId}, {stockProductId}, {2L})
                     """));
         Assert.That(duplicateStockException!.SqlState, Is.EqualTo("23505"),
             "The database must enforce uniqueness of the warehouse/product stock pair.");
@@ -423,7 +423,7 @@ public sealed class ExampleDatabaseMigrationIntegrationTests
             await context.Database.ExecuteSqlInterpolatedAsync(
                 $"""
                     INSERT INTO "Example"."WarehouseStocks" ("Id", "TenantId", "WarehouseId", "ProductId", "Quantity")
-                    VALUES ({Guid.NewGuid()}, {otherTenantId}, {otherWarehouseId}, {otherProductId}, {1m})
+                    VALUES ({Guid.NewGuid()}, {otherTenantId}, {otherWarehouseId}, {otherProductId}, {1L})
                     """));
         Assert.That(crossTenantStockException!.SqlState, Is.EqualTo("23503"),
             "Composite foreign keys must prevent a stock row from linking another tenant's warehouse/product.");
@@ -538,7 +538,7 @@ public sealed class ExampleDatabaseMigrationIntegrationTests
                 $"""
                  INSERT INTO "Example"."InvoiceLines"
                     ("Id", "TenantId", "InvoiceId", "LineNumber", "ProductId", "ProductCode", "ProductName", "Quantity", "UnitPrice")
-                 VALUES ({Guid.NewGuid()}, {tenantId}, {Guid.NewGuid()}, {1}, {productId}, {"FK-P1"}, {"FK product"}, {1m}, {10m})
+                 VALUES ({Guid.NewGuid()}, {tenantId}, {Guid.NewGuid()}, {1}, {productId}, {"FK-P1"}, {"FK product"}, {1L}, {10m})
                  """));
         Assert.That(missingInvoiceLineException!.SqlState, Is.EqualTo("23503"),
             "PostgreSQL must reject a sales invoice line referencing a nonexistent invoice.");
@@ -548,7 +548,7 @@ public sealed class ExampleDatabaseMigrationIntegrationTests
                 $"""
                  INSERT INTO "Example"."ProdInvoiceLines"
                     ("Id", "TenantId", "ProdInvoiceId", "LineNumber", "ProductId", "ProductCode", "ProductName", "Quantity", "UnitPrice")
-                 VALUES ({Guid.NewGuid()}, {tenantId}, {Guid.NewGuid()}, {1}, {productId}, {"FK-P1"}, {"FK product"}, {1m}, {10m})
+                 VALUES ({Guid.NewGuid()}, {tenantId}, {Guid.NewGuid()}, {1}, {productId}, {"FK-P1"}, {"FK product"}, {1L}, {10m})
                  """));
         Assert.That(missingPurchaseLineException!.SqlState, Is.EqualTo("23503"),
             "PostgreSQL must reject a purchase invoice line referencing a nonexistent purchase invoice.");
@@ -563,7 +563,7 @@ public sealed class ExampleDatabaseMigrationIntegrationTests
             $"""
              INSERT INTO "Example"."InvoiceLines"
                 ("Id", "TenantId", "InvoiceId", "LineNumber", "ProductId", "ProductCode", "ProductName", "Quantity", "UnitPrice")
-             VALUES ({invoiceLineId}, {tenantId}, {invoiceId}, {1}, {productId}, {"FK-P1"}, {"FK product snapshot"}, {2m}, {10m})
+             VALUES ({invoiceLineId}, {tenantId}, {invoiceId}, {1}, {productId}, {"FK-P1"}, {"FK product snapshot"}, {2L}, {10m})
              """);
         await context.Database.ExecuteSqlInterpolatedAsync(
             $"""
@@ -575,7 +575,7 @@ public sealed class ExampleDatabaseMigrationIntegrationTests
             $"""
              INSERT INTO "Example"."ProdInvoiceLines"
                 ("Id", "TenantId", "ProdInvoiceId", "LineNumber", "ProductId", "ProductCode", "ProductName", "Quantity", "UnitPrice")
-             VALUES ({prodInvoiceLineId}, {tenantId}, {prodInvoiceId}, {1}, {productId}, {"FK-P1"}, {"FK product snapshot"}, {3m}, {8m})
+             VALUES ({prodInvoiceLineId}, {tenantId}, {prodInvoiceId}, {1}, {productId}, {"FK-P1"}, {"FK product snapshot"}, {3L}, {8m})
              """);
 
         var deleteClientException = await Assert.ThrowsAsync<PostgresException>(async () =>
@@ -785,7 +785,7 @@ public sealed class ExampleDatabaseMigrationIntegrationTests
                 $"""
                  INSERT INTO "Example"."WarehouseStocks"
                     ("Id", "TenantId", "WarehouseId", "ProductId", "Quantity")
-                 VALUES ({Guid.NewGuid()}, {tenantId}, {Guid.NewGuid()}, {productId}, {1m})
+                 VALUES ({Guid.NewGuid()}, {tenantId}, {Guid.NewGuid()}, {productId}, {1L})
                  """));
         Assert.That(missingWarehouseException!.SqlState, Is.EqualTo("23503"),
             "PostgreSQL must reject stock that references a warehouse that does not exist.");
@@ -795,7 +795,7 @@ public sealed class ExampleDatabaseMigrationIntegrationTests
                 $"""
                  INSERT INTO "Example"."WarehouseStocks"
                     ("Id", "TenantId", "WarehouseId", "ProductId", "Quantity")
-                 VALUES ({Guid.NewGuid()}, {tenantId}, {warehouseId}, {Guid.NewGuid()}, {1m})
+                 VALUES ({Guid.NewGuid()}, {tenantId}, {warehouseId}, {Guid.NewGuid()}, {1L})
                  """));
         Assert.That(missingStockProductException!.SqlState, Is.EqualTo("23503"),
             "PostgreSQL must reject stock that references a product that does not exist.");
@@ -805,7 +805,7 @@ public sealed class ExampleDatabaseMigrationIntegrationTests
                 $"""
                  INSERT INTO "Example"."InvoiceLines"
                     ("Id", "TenantId", "InvoiceId", "LineNumber", "ProductId", "ProductCode", "ProductName", "Quantity", "UnitPrice")
-                 VALUES ({Guid.NewGuid()}, {tenantId}, {invoiceId}, {2}, {Guid.NewGuid()}, {"MISSING"}, {"Missing product"}, {1m}, {10m})
+                 VALUES ({Guid.NewGuid()}, {tenantId}, {invoiceId}, {2}, {Guid.NewGuid()}, {"MISSING"}, {"Missing product"}, {1L}, {10m})
                  """));
         Assert.That(missingSalesLineProductException!.SqlState, Is.EqualTo("23503"),
             "PostgreSQL must reject a sales invoice line that references a nonexistent product.");
@@ -815,7 +815,7 @@ public sealed class ExampleDatabaseMigrationIntegrationTests
                 $"""
                  INSERT INTO "Example"."ProdInvoiceLines"
                     ("Id", "TenantId", "ProdInvoiceId", "LineNumber", "ProductId", "ProductCode", "ProductName", "Quantity", "UnitPrice")
-                 VALUES ({Guid.NewGuid()}, {tenantId}, {purchaseInvoiceId}, {2}, {Guid.NewGuid()}, {"MISSING"}, {"Missing product"}, {1m}, {10m})
+                 VALUES ({Guid.NewGuid()}, {tenantId}, {purchaseInvoiceId}, {2}, {Guid.NewGuid()}, {"MISSING"}, {"Missing product"}, {1L}, {10m})
                  """));
         Assert.That(missingPurchaseLineProductException!.SqlState, Is.EqualTo("23503"),
             "PostgreSQL must reject a purchase invoice line that references a nonexistent product.");
@@ -824,7 +824,7 @@ public sealed class ExampleDatabaseMigrationIntegrationTests
             $"""
              INSERT INTO "Example"."WarehouseStocks"
                 ("Id", "TenantId", "WarehouseId", "ProductId", "Quantity")
-             VALUES ({Guid.NewGuid()}, {tenantId}, {warehouseId}, {productId}, {1m})
+             VALUES ({Guid.NewGuid()}, {tenantId}, {warehouseId}, {productId}, {1L})
              """);
 
         var deleteWarehouseException = await Assert.ThrowsAsync<PostgresException>(async () =>
@@ -868,13 +868,13 @@ public sealed class ExampleDatabaseMigrationIntegrationTests
             $"""
              INSERT INTO "Example"."InvoiceLines"
                 ("Id", "TenantId", "InvoiceId", "LineNumber", "ProductId", "ProductCode", "ProductName", "Quantity", "UnitPrice")
-             VALUES ({salesLineId}, {tenantId}, {invoiceId}, {1}, {productId}, {"UNIQUE-P1"}, {"Constraint product snapshot"}, {1m}, {10m})
+             VALUES ({salesLineId}, {tenantId}, {invoiceId}, {1}, {productId}, {"UNIQUE-P1"}, {"Constraint product snapshot"}, {1L}, {10m})
              """);
         await context.Database.ExecuteSqlInterpolatedAsync(
             $"""
              INSERT INTO "Example"."ProdInvoiceLines"
                 ("Id", "TenantId", "ProdInvoiceId", "LineNumber", "ProductId", "ProductCode", "ProductName", "Quantity", "UnitPrice")
-             VALUES ({purchaseLineId}, {tenantId}, {purchaseInvoiceId}, {1}, {productId}, {"UNIQUE-P1"}, {"Constraint product snapshot"}, {1m}, {8m})
+             VALUES ({purchaseLineId}, {tenantId}, {purchaseInvoiceId}, {1}, {productId}, {"UNIQUE-P1"}, {"Constraint product snapshot"}, {1L}, {8m})
              """);
 
         var duplicateSalesLineNumberException = await Assert.ThrowsAsync<PostgresException>(async () =>
@@ -882,7 +882,7 @@ public sealed class ExampleDatabaseMigrationIntegrationTests
                 $"""
                  INSERT INTO "Example"."InvoiceLines"
                     ("Id", "TenantId", "InvoiceId", "LineNumber", "ProductId", "ProductCode", "ProductName", "Quantity", "UnitPrice")
-                 VALUES ({Guid.NewGuid()}, {tenantId}, {invoiceId}, {1}, {productId}, {"UNIQUE-P1"}, {"Duplicate sales line"}, {1m}, {10m})
+                 VALUES ({Guid.NewGuid()}, {tenantId}, {invoiceId}, {1}, {productId}, {"UNIQUE-P1"}, {"Duplicate sales line"}, {1L}, {10m})
                  """));
         Assert.That(duplicateSalesLineNumberException!.SqlState, Is.EqualTo("23505"),
             "A sales invoice cannot contain duplicate line numbers.");
@@ -892,7 +892,7 @@ public sealed class ExampleDatabaseMigrationIntegrationTests
                 $"""
                  INSERT INTO "Example"."ProdInvoiceLines"
                     ("Id", "TenantId", "ProdInvoiceId", "LineNumber", "ProductId", "ProductCode", "ProductName", "Quantity", "UnitPrice")
-                 VALUES ({Guid.NewGuid()}, {tenantId}, {purchaseInvoiceId}, {1}, {productId}, {"UNIQUE-P1"}, {"Duplicate purchase line"}, {1m}, {8m})
+                 VALUES ({Guid.NewGuid()}, {tenantId}, {purchaseInvoiceId}, {1}, {productId}, {"UNIQUE-P1"}, {"Duplicate purchase line"}, {1L}, {8m})
                  """));
         Assert.That(duplicatePurchaseLineNumberException!.SqlState, Is.EqualTo("23505"),
             "A purchase invoice cannot contain duplicate line numbers.");
@@ -939,7 +939,7 @@ public sealed class ExampleDatabaseMigrationIntegrationTests
             $"""
              INSERT INTO "Example"."InvoiceLines"
                 ("Id", "TenantId", "InvoiceId", "LineNumber", "ProductId", "ProductCode", "ProductName", "Quantity", "UnitPrice")
-             VALUES ({invoiceLineId}, {tenantId}, {invoiceId}, {1}, {productId}, {"SKU-ORIGINAL"}, {"Product at transaction"}, {2m}, {10m})
+             VALUES ({invoiceLineId}, {tenantId}, {invoiceId}, {1}, {productId}, {"SKU-ORIGINAL"}, {"Product at transaction"}, {2L}, {10m})
              """);
         await context.Database.ExecuteSqlInterpolatedAsync(
             $"""
@@ -951,7 +951,7 @@ public sealed class ExampleDatabaseMigrationIntegrationTests
             $"""
              INSERT INTO "Example"."ProdInvoiceLines"
                 ("Id", "TenantId", "ProdInvoiceId", "LineNumber", "ProductId", "ProductCode", "ProductName", "Quantity", "UnitPrice")
-             VALUES ({purchaseInvoiceLineId}, {tenantId}, {purchaseInvoiceId}, {1}, {productId}, {"SKU-ORIGINAL"}, {"Product at transaction"}, {3m}, {8m})
+             VALUES ({purchaseInvoiceLineId}, {tenantId}, {purchaseInvoiceId}, {1}, {productId}, {"SKU-ORIGINAL"}, {"Product at transaction"}, {3L}, {8m})
              """);
 
         await context.Database.ExecuteSqlInterpolatedAsync(

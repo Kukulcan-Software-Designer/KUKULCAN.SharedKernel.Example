@@ -161,23 +161,26 @@ public sealed class SampleModelMappingTests
             Assert.That(property, Is.Not.Null, $"{entityName}.UnitPrice is required.");
             Assert.That(property!.ClrType, Is.EqualTo(typeof(decimal)));
             Assert.That(property.GetPrecision(), Is.EqualTo(18));
-            Assert.That(property.GetScale(), Is.EqualTo(2));
+            Assert.That(property.GetScale(), Is.EqualTo(3));
         });
     }
 
     [TestCase("WarehouseStock")]
     [TestCase("InvoiceLine")]
     [TestCase("ProdInvoiceLine")]
-    public void Quantities_UseFixedDecimalPrecision(string entityName)
+    public void Quantities_UseIntegerLongTypeWithoutDecimalPrecision(string entityName)
     {
         var property = RequireEntity(entityName).FindProperty("Quantity");
 
         Assert.Multiple(() =>
         {
             Assert.That(property, Is.Not.Null, $"{entityName}.Quantity is required.");
-            Assert.That(property!.ClrType, Is.EqualTo(typeof(decimal)));
-            Assert.That(property.GetPrecision(), Is.EqualTo(18));
-            Assert.That(property.GetScale(), Is.EqualTo(3));
+            Assert.That(property!.ClrType, Is.EqualTo(typeof(long)),
+                $"{entityName}.Quantity must use Int64 for the approved integer quantity contract.");
+            Assert.That(property.GetPrecision(), Is.Null,
+                $"{entityName}.Quantity must not retain decimal precision metadata.");
+            Assert.That(property.GetScale(), Is.Null,
+                $"{entityName}.Quantity must not retain decimal scale metadata.");
         });
     }
 

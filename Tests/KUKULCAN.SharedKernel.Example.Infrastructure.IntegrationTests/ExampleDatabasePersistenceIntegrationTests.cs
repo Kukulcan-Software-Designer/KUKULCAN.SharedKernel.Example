@@ -333,10 +333,12 @@ public sealed class ExampleDatabasePersistenceIntegrationTests
         await using var context = CreateContext(TestcontainersConnectionStringScope.Current, tenantId);
         await context.Database.MigrateAsync();
 
-        var actualDecimalColumns = await context.Database.SqlQueryRaw<string>(
+        var actualQuantityAndPriceColumns = await context.Database.SqlQueryRaw<string>(
             """
-            SELECT table_name || '.' || column_name || '=' || data_type || '('
-                || numeric_precision::text || ',' || numeric_scale::text || ')' AS "Value"
+            SELECT table_name || '.' || column_name || '=' || data_type
+                || CASE WHEN data_type IN ('numeric', 'decimal')
+                    THEN '(' || numeric_precision::text || ',' || numeric_scale::text || ')'
+                    ELSE '' END AS "Value"
             FROM information_schema.columns
             WHERE table_schema = 'Example'
               AND (table_name, column_name) IN (
@@ -348,21 +350,21 @@ public sealed class ExampleDatabasePersistenceIntegrationTests
             ORDER BY table_name, column_name
             """).ToArrayAsync();
 
-        Assert.That(actualDecimalColumns, Is.EquivalentTo(new[]
+        Assert.That(actualQuantityAndPriceColumns, Is.EquivalentTo(new[]
         {
-            "WarehouseStocks.Quantity=numeric(18,3)",
-            "InvoiceLines.Quantity=numeric(18,3)",
-            "InvoiceLines.UnitPrice=numeric(18,2)",
-            "ProdInvoiceLines.Quantity=numeric(18,3)",
-            "ProdInvoiceLines.UnitPrice=numeric(18,2)"
-        }), "PostgreSQL must materialize the approved decimal precision and scale from the model.");
+            "WarehouseStocks.Quantity=bigint",
+            "InvoiceLines.Quantity=bigint",
+            "InvoiceLines.UnitPrice=numeric(18,3)",
+            "ProdInvoiceLines.Quantity=bigint",
+            "ProdInvoiceLines.UnitPrice=numeric(18,3)"
+        }), "PostgreSQL must materialize BIGINT quantities and decimal(18,3) unit prices.");
 
         var clientId = Guid.NewGuid();
         var productId = Guid.NewGuid();
         var invoiceId = Guid.NewGuid();
         var lineId = Guid.NewGuid();
-        const decimal expectedQuantity = 123456789012345.678m;
-        const decimal expectedUnitPrice = 1234567890123456.78m;
+        const long expectedQuantity = 123456789012345L;
+        const decimal expectedUnitPrice = 123456789012345.678m;
 
         await context.Database.ExecuteSqlInterpolatedAsync(
             $"""INSERT INTO "Example"."Clients" ("Id", "TenantId", "Name") VALUES ({clientId}, {tenantId}, {"Precision client"})""");
@@ -382,7 +384,7 @@ public sealed class ExampleDatabasePersistenceIntegrationTests
              """);
 
         context.ChangeTracker.Clear();
-        var persistedQuantity = await context.Database.SqlQuery<decimal>(
+        var persistedQuantity = await context.Database.SqlQuery<long>(
             $"""SELECT "Quantity" AS "Value" FROM "Example"."InvoiceLines" WHERE "Id" = {lineId}""")
             .SingleAsync();
         var persistedUnitPrice = await context.Database.SqlQuery<decimal>(
@@ -392,7 +394,7 @@ public sealed class ExampleDatabasePersistenceIntegrationTests
         Assert.Multiple(() =>
         {
             Assert.That(persistedQuantity, Is.EqualTo(expectedQuantity),
-                "A decimal quantity must round-trip through PostgreSQL without losing its configured scale.");
+                "An integer quantity must round-trip through PostgreSQL without changing its value.");
             Assert.That(persistedUnitPrice, Is.EqualTo(expectedUnitPrice),
                 "A monetary amount must round-trip through PostgreSQL without losing its configured scale.");
         });
@@ -433,7 +435,7 @@ public sealed class ExampleDatabasePersistenceIntegrationTests
             $"""
              INSERT INTO "Example"."InvoiceLines"
                 ("Id", "TenantId", "InvoiceId", "LineNumber", "ProductId", "ProductCode", "ProductName", "Quantity", "UnitPrice")
-             VALUES ({lineId}, {tenantId}, {invoiceId}, {1}, {productId}, {"CRUD-P1"}, {"Product at sale"}, {2.125m}, {19.95m})
+             VALUES ({lineId}, {tenantId}, {invoiceId}, {1}, {productId}, {"CRUD-P1"}, {"Product at sale"}, {2L}, {19.95m})
              """);
         await context.Database.ExecuteSqlInterpolatedAsync(
             $"""INSERT INTO "Example"."Products" ("Id", "TenantId", "Code", "Name") VALUES ({disposableProductId}, {tenantId}, {"CRUD-DELETE"}, {"Temporary product"})""");
@@ -544,7 +546,7 @@ public sealed class ExampleDatabasePersistenceIntegrationTests
             $"""
              INSERT INTO "Example"."InvoiceLines"
                 ("Id", "TenantId", "InvoiceId", "LineNumber", "ProductId", "ProductCode", "ProductName", "Quantity", "UnitPrice")
-             VALUES ({salesLineId}, {tenantId}, {salesInvoiceId}, {1}, {product.Id}, {productCodeSnapshot}, {productNameSnapshot}, {2.5m}, {12.75m})
+             VALUES ({salesLineId}, {tenantId}, {salesInvoiceId}, {1}, {product.Id}, {productCodeSnapshot}, {productNameSnapshot}, {2L}, {12.75m})
              """);
         await context.Database.ExecuteSqlInterpolatedAsync(
             $"""
@@ -556,7 +558,7 @@ public sealed class ExampleDatabasePersistenceIntegrationTests
             $"""
              INSERT INTO "Example"."ProdInvoiceLines"
                 ("Id", "TenantId", "ProdInvoiceId", "LineNumber", "ProductId", "ProductCode", "ProductName", "Quantity", "UnitPrice")
-             VALUES ({purchaseLineId}, {tenantId}, {purchaseInvoiceId}, {1}, {product.Id}, {productCodeSnapshot}, {productNameSnapshot}, {5.0m}, {8.25m})
+             VALUES ({purchaseLineId}, {tenantId}, {purchaseInvoiceId}, {1}, {product.Id}, {productCodeSnapshot}, {productNameSnapshot}, {5L}, {8.25m})
              """);
 
         context.ChangeTracker.Clear();

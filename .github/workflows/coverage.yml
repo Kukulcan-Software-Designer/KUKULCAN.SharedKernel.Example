@@ -54,7 +54,8 @@ jobs:
                 <DataCollector friendlyName="XPlat Code Coverage">
                   <Configuration>
                     <Format>cobertura</Format>
-                    <Include>[KUKULCAN.SharedKernel.Example.*]*</Include>
+                    <!-- Include the Web API assembly (KUKULCAN.SharedKernel.Example) and all Example sub-assemblies. -->
+                    <Include>[KUKULCAN.SharedKernel.Example*]*</Include>
                     <Exclude>[KUKULCAN.SharedKernel.Example.*Tests]*</Exclude>
                     <ExcludeByAttribute>CompilerGeneratedAttribute</ExcludeByAttribute>
                     <SingleHit>false</SingleHit>

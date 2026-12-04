@@ -9,6 +9,9 @@ public sealed class Warehouse
 
     public Guid TenantId { get; set; }
 
+    /// <summary>Application-managed optimistic concurrency version.</summary>
+    public int Version { get; set; } = 1;
+
     public string Name { get; set; } = string.Empty;
 
     public string? City { get; set; }

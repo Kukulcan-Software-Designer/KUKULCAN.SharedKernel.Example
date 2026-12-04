@@ -158,7 +158,7 @@ public sealed class SqlServerBusinessSearchIntegrationTests
                     TenantId = tenantA,
                     Warehouse = codeWarehouseA,
                     Product = codeProductA,
-                    Quantity = 10m
+                    Quantity = 10L
                 },
                 new WarehouseStock
                 {
@@ -166,7 +166,7 @@ public sealed class SqlServerBusinessSearchIntegrationTests
                     TenantId = tenantA,
                     Warehouse = nameWarehouseA,
                     Product = nameProductA,
-                    Quantity = 20m
+                    Quantity = 20L
                 },
                 new WarehouseStock
                 {
@@ -174,7 +174,7 @@ public sealed class SqlServerBusinessSearchIntegrationTests
                     TenantId = tenantA,
                     Warehouse = unrelatedWarehouseA,
                     Product = unrelatedProductA,
-                    Quantity = 30m
+                    Quantity = 30L
                 },
                 invoiceInRangeA, invoiceAtRangeEndA, invoiceForOtherClientA);
             await contextA.SaveChangesAsync();
@@ -190,7 +190,7 @@ public sealed class SqlServerBusinessSearchIntegrationTests
                     TenantId = tenantB,
                     Warehouse = warehouseB,
                     Product = productB,
-                    Quantity = 40m
+                    Quantity = 40L
                 },
                 invoiceB);
             await contextB.SaveChangesAsync();

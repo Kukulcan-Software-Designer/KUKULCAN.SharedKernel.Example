@@ -23,7 +23,7 @@ public sealed class ProdInvoiceLine
 
     public string ProductName { get; set; } = string.Empty;
 
-    public decimal Quantity { get; set; }
+    public long Quantity { get; set; }
 
     public decimal UnitPrice { get; set; }
 }

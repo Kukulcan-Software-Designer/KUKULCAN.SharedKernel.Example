@@ -53,10 +53,10 @@ public sealed class EndpointSortingIntegrationTests : ExampleDatabaseTestFixture
         ];
         _stockSeeds =
         [
-            new(Guid.NewGuid(), "P-400", "delta", 40m),
-            new(Guid.NewGuid(), "P-100", "alpha", 10m),
-            new(Guid.NewGuid(), "P-100", "alpha", 10m),
-            new(Guid.NewGuid(), "P-300", "charlie", 30m)
+            new(Guid.NewGuid(), "P-400", "delta", 40L),
+            new(Guid.NewGuid(), "P-100", "alpha", 10L),
+            new(Guid.NewGuid(), "P-100", "alpha", 10L),
+            new(Guid.NewGuid(), "P-300", "charlie", 30L)
         ];
         _productSeeds =
         [
@@ -529,7 +529,7 @@ public sealed class EndpointSortingIntegrationTests : ExampleDatabaseTestFixture
 
     private sealed record ClientSeed(Guid Id, string Name, string City, string State, string PostalCode);
     private sealed record ProviderSeed(Guid Id, string Name, string City, string State, string PostalCode);
-    private sealed record StockSeed(Guid Id, string ProductCode, string ProductName, decimal Quantity);
+    private sealed record StockSeed(Guid Id, string ProductCode, string ProductName, long Quantity);
     private sealed record ProductSeed(Guid Id, string Code, string Name);
     private sealed record WarehouseSeed(Guid Id, string Name, string City, string State, string PostalCode);
 }
