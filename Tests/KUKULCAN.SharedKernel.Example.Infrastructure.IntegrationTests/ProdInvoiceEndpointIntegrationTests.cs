@@ -1493,6 +1493,59 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
         await AssertRejectedProdInvoiceCreateAsync("UnitPrice", unitPrice: 0);
     }
 
+    [Test]
+    public async Task PostProdInvoice_I18_029_WithUnitPriceBeyondPrecision_ReturnsBadRequestAndDoesNotPersistAggregate()
+    {
+        var tenantId = Guid.NewGuid();
+        var providerId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var invoiceNumber = $"I18-029-PRECISION-{Guid.NewGuid():N}";
+
+        await using (var seedContext = CreateDbContext(tenantId))
+        {
+            seedContext.Providers.Add(new Provider
+            {
+                Id = providerId, TenantId = tenantId, Name = "I18-029 precision supplier",
+                City = "Madrid", State = "Madrid", PostalCode = "28001"
+            });
+            seedContext.Products.Add(new Product
+            {
+                Id = productId, TenantId = tenantId, Code = $"I29P-{Guid.NewGuid():N}"[..12],
+                Name = "I18-029 precision product"
+            });
+            await seedContext.SaveChangesAsync();
+        }
+
+        await using var factory = new ProdInvoiceTestApplicationFactory(ConnectionString, ProviderName, tenantId);
+        using var client = CreateAuthenticatedClient(factory, tenantId);
+        var json = "{\"providerId\":\"" + providerId
+            + "\",\"invoiceNumber\":\"" + invoiceNumber
+            + "\",\"issuedAt\":\"" + DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)
+            + "\",\"lines\":[{\"lineNumber\":1,\"productId\":\"" + productId
+            + "\",\"quantity\":1,\"unitPrice\":1000000000000000.000}]}";
+
+        using var response = await client.PostAsync(
+            "/api/example/prod-invoices",
+            new StringContent(json, Encoding.UTF8, "application/json"));
+        using var problem = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+        await using var verificationContext = CreateDbContext(tenantId);
+        var invoiceCount = await verificationContext.ProdInvoices.CountAsync(
+            invoice => invoice.TenantId == tenantId && invoice.InvoiceNumber == invoiceNumber);
+        var lineCount = await verificationContext.ProdInvoiceLines.CountAsync(line => line.TenantId == tenantId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest),
+                "A UnitPrice with 19 total digits must be rejected by the HTTP boundary.");
+            Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/problem+json"));
+            Assert.That(problem.RootElement.GetProperty("status").GetInt32(), Is.EqualTo(400));
+            Assert.That(problem.RootElement.GetProperty("type").GetString(), Is.Not.Null.And.Not.Empty);
+            Assert.That(problem.RootElement.GetProperty("title").GetString(), Is.Not.Null.And.Not.Empty);
+            Assert.That(invoiceCount, Is.Zero, "An out-of-precision price must not persist the ProdInvoice header.");
+            Assert.That(lineCount, Is.Zero, "An out-of-precision price must not persist any ProdInvoiceLine.");
+        });
+    }
+
     [TestCase(1, 0, 12, "Quantity")]
     [TestCase(1, -1, 12, "Quantity")]
     [TestCase(0, 10, 12, "LineNumber")]
@@ -1864,17 +1917,48 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
     [Test]
     public async Task PostProdInvoice_I18_037_WhenSecondLineFails_RollsBackWholeAggregate()
     {
-        var tenantId = Guid.NewGuid(); var providerId = Guid.NewGuid(); var productId = Guid.NewGuid();
-        var blockedQuantity = Convert.ToInt32(Guid.NewGuid().ToString("N")[..7], 16) + 1;
-        var invoiceNumber = $"I18-037-{Guid.NewGuid():N}";
+        var tenantId = Guid.NewGuid();
+        var providerId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        const string originalProviderName = "I18-037 supplier";
+        const string originalProductCode = "I18-037-PREEXIST";
+        const string originalProductName = "I18-037 existing product";
+        var existingProdInvoiceId = Guid.NewGuid();
+        var existingLineId = Guid.NewGuid();
+        var existingInvoiceNumber = $"I18-037-PREEXISTING-{Guid.NewGuid():N}";
+        var blockedQuantity = 1_000_000_000 + Convert.ToInt32(Guid.NewGuid().ToString("N")[..7], 16);
+        var invoiceNumber = $"I18-037-FAILED-{Guid.NewGuid():N}";
+
         await using (var seed = CreateDbContext(tenantId))
         {
-            seed.Providers.Add(new Provider { Id = providerId, TenantId = tenantId, Name = "I18-037 supplier", City = "Madrid", State = "Madrid", PostalCode = "28001" });
-            seed.Products.Add(new Product { Id = productId, TenantId = tenantId, Code = $"P37-{Guid.NewGuid():N}"[..12], Name = "I18-037 product" });
+            var provider = new Provider
+            {
+                Id = providerId, TenantId = tenantId, Name = originalProviderName,
+                City = "Madrid", State = "Madrid", PostalCode = "28001"
+            };
+            var product = new Product
+            {
+                Id = productId, TenantId = tenantId, Code = originalProductCode, Name = originalProductName
+            };
+            var existingInvoice = new ProdInvoice
+            {
+                Id = existingProdInvoiceId, TenantId = tenantId, ProviderId = providerId,
+                InvoiceNumber = existingInvoiceNumber, IssuedAt = DateTimeOffset.UtcNow.AddDays(-1),
+                ProviderName = originalProviderName
+            };
+            var existingLine = new ProdInvoiceLine
+            {
+                Id = existingLineId, TenantId = tenantId, ProdInvoiceId = existingProdInvoiceId,
+                LineNumber = 1, ProductId = productId, ProductCode = originalProductCode,
+                ProductName = originalProductName, Quantity = 3L, UnitPrice = 12.34m
+            };
+            seed.AddRange(provider, product, existingInvoice, existingLine);
             await seed.SaveChangesAsync();
         }
+
         await using var constraintContext = CreateDbContext(tenantId);
-        var constraint = await DocumentLinePersistenceFailureConstraint.AddAsync(constraintContext, ProviderName, "ProdInvoiceLines", blockedQuantity);
+        var constraint = await DocumentLinePersistenceFailureConstraint.AddAsync(
+            constraintContext, ProviderName, "ProdInvoiceLines", blockedQuantity);
         try
         {
             await using var factory = new ProdInvoiceTestApplicationFactory(ConnectionString, ProviderName, tenantId);
@@ -1891,6 +1975,16 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
             var body = await response.Content.ReadAsStringAsync();
             using var problem = JsonDocument.Parse(body);
             await using var verify = CreateDbContext(tenantId);
+            var failedInvoiceCount = await verify.ProdInvoices.CountAsync(
+                x => x.TenantId == tenantId && x.InvoiceNumber == invoiceNumber);
+            var totalInvoiceCount = await verify.ProdInvoices.CountAsync(x => x.TenantId == tenantId);
+            var totalLineCount = await verify.ProdInvoiceLines.CountAsync(x => x.TenantId == tenantId);
+            var retainedInvoice = await verify.ProdInvoices.AsNoTracking()
+                .SingleAsync(x => x.Id == existingProdInvoiceId);
+            var retainedLine = await verify.ProdInvoiceLines.AsNoTracking().SingleAsync(x => x.Id == existingLineId);
+            var retainedProvider = await verify.Providers.AsNoTracking().SingleAsync(x => x.Id == providerId);
+            var retainedProduct = await verify.Products.AsNoTracking().SingleAsync(x => x.Id == productId);
+
             Assert.Multiple(() =>
             {
                 Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.InternalServerError));
@@ -1901,11 +1995,28 @@ public sealed class ProdInvoiceEndpointIntegrationTests : ExampleDatabaseTestFix
                 Assert.That(body, Does.Not.Contain(constraint.Name));
                 Assert.That(body, Does.Not.Contain("Exception").IgnoreCase);
                 Assert.That(body, Does.Not.Contain("ProdInvoiceLines").IgnoreCase);
-                Assert.That(verify.ProdInvoices.Count(x => x.TenantId == tenantId && x.InvoiceNumber == invoiceNumber), Is.Zero);
-                Assert.That(verify.ProdInvoiceLines.Count(x => x.TenantId == tenantId), Is.Zero);
+                Assert.That(failedInvoiceCount, Is.Zero, "The failed ProdInvoice header must be rolled back.");
+                Assert.That(totalInvoiceCount, Is.EqualTo(1), "The pre-existing ProdInvoice must remain persisted.");
+                Assert.That(totalLineCount, Is.EqualTo(1), "The pre-existing ProdInvoiceLine must remain persisted.");
+                Assert.That(retainedInvoice.InvoiceNumber, Is.EqualTo(existingInvoiceNumber));
+                Assert.That(retainedInvoice.ProviderName, Is.EqualTo(originalProviderName));
+                Assert.That(retainedLine.ProdInvoiceId, Is.EqualTo(existingProdInvoiceId));
+                Assert.That(retainedLine.ProductId, Is.EqualTo(productId));
+                Assert.That(retainedLine.ProductCode, Is.EqualTo(originalProductCode));
+                Assert.That(retainedLine.ProductName, Is.EqualTo(originalProductName));
+                Assert.That(retainedLine.Quantity, Is.EqualTo(3L));
+                Assert.That(retainedLine.UnitPrice, Is.EqualTo(12.34m));
+                Assert.That(retainedProvider.Name, Is.EqualTo(originalProviderName));
+                Assert.That(retainedProvider.IsDeleted, Is.False);
+                Assert.That(retainedProduct.Code, Is.EqualTo(originalProductCode));
+                Assert.That(retainedProduct.Name, Is.EqualTo(originalProductName));
+                Assert.That(retainedProduct.IsDeleted, Is.False);
             });
         }
-        finally { await DocumentLinePersistenceFailureConstraint.DropAsync(constraintContext, constraint); }
+        finally
+        {
+            await DocumentLinePersistenceFailureConstraint.DropAsync(constraintContext, constraint);
+        }
     }
 
 

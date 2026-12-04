@@ -15,6 +15,8 @@ namespace KUKULCAN.SharedKernel.Example.WebApi.Invoices;
 /// <summary>Provides route mappings for the invoice API.</summary>
 public static class InvoiceEndpoints
 {
+    private const decimal MaximumUnitPrice = 999_999_999_999_999.999m;
+
     private static readonly HashSet<string> AllowedQueryParameters = new(StringComparer.OrdinalIgnoreCase)
     {
         "clientId",
@@ -99,11 +101,13 @@ public static class InvoiceEndpoints
             });
         }
 
-        if (request.Lines.Any(line => line.UnitPrice != decimal.Round(line.UnitPrice, 3)))
+        if (request.Lines.Any(line =>
+                line.UnitPrice != decimal.Round(line.UnitPrice, 3) || line.UnitPrice > MaximumUnitPrice))
         {
             return HttpResults.ValidationProblem(new Dictionary<string, string[]>
             {
-                [nameof(InvoiceLineCreateRequest.UnitPrice)] = ["UnitPrice must not contain more than three decimal places."]
+                [nameof(InvoiceLineCreateRequest.UnitPrice)] =
+                    ["UnitPrice must fit decimal(18,3) without rounding or truncation."]
             });
         }
 
